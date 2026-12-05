@@ -28,6 +28,8 @@ const redisConfig = parseRedisConfig(process.env.UPSTASH_REDIS_REST_URL, process
 const redisClient = redisConfig ? new Redis({
   ...redisConfig,
   keepAlive: false,
+  retry: false,
+  signal: () => AbortSignal.timeout(2_000),
   // Avoid the Redis client's auto-pipeline dispatcher. It is incompatible
   // with the fetch dispatcher bundled into this Next/Vercel runtime.
   enableAutoPipelining: false,
@@ -37,16 +39,20 @@ const REDIS_KEY_PREFIX = "shieldcircle:scan";
 export const distributedRateLimitConfigured = Boolean(redisConfig);
 
 /**
- * Uses Redis primitives instead of @upstash/ratelimit's Lua/eval path.
- * This keeps the limiter compatible with Vercel's bundled fetch runtime while
- * retaining a shared counter across serverless instances.
+ * Increment and expiry run in one Redis transaction. NX preserves an
+ * existing window and repairs a counter left without expiry by older code.
  */
 async function consumeDistributed(identifier: string): Promise<QuotaResult> {
   if (!redisClient) throw new Error("Distributed rate-limit client is not configured.");
   const key = `${REDIS_KEY_PREFIX}:${identifier}`;
-  const count = await redisClient.incr(key);
-  if (count === 1) await redisClient.expire(key, WINDOW_MS / 1000);
-  const ttl = await redisClient.ttl(key);
+  const [count, , ttl] = await redisClient.multi()
+    .incr(key)
+    .expire(key, WINDOW_MS / 1000, "NX")
+    .ttl(key)
+    .exec<[number, number, number]>();
+  if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(ttl) || ttl < 0) {
+    throw new Error("Redis returned an invalid quota result.");
+  }
   const retryAfter = Math.max(1, ttl > 0 ? ttl : Math.ceil(WINDOW_MS / 1000));
   return {
     allowed: count <= MAX_REQUESTS,

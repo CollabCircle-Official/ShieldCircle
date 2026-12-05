@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { consumeScanQuota } from "./rate-limit";
+import { consumeScanQuota, parseRedisConfig } from "./rate-limit";
 
 describe("scan rate limiting", () => {
+  it("accepts a plain HTTPS REST URL and token", () => {
+    expect(parseRedisConfig(" https://example.upstash.io ", " token ")).toEqual({ url: "https://example.upstash.io", token: "token" });
+  });
+
+  it.each([
+    ["example.upstash.io", "token"],
+    ['"https://example.upstash.io"', "token"],
+    ["UPSTASH_REDIS_REST_URL=https://example.upstash.io", "token"],
+    ["https://example.upstash.io", ""],
+  ])("rejects malformed Redis configuration", (url, token) => {
+    expect(parseRedisConfig(url, token)).toBeNull();
+  });
+
   it("allows ten requests and rejects the eleventh within a window", async () => {
     const id = `test-${Math.random()}`;
     for (let index = 0; index < 10; index += 1) expect((await consumeScanQuota(id, 1_000)).allowed).toBe(true);

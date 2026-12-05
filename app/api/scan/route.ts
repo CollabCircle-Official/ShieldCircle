@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     logEvent("scan.failed", { requestId: id, reason: error instanceof Error ? error.name : "Unknown", cause: errorCause(error), durationMs: Math.round(performance.now() - started) });
     const tooLarge = error instanceof RangeError && message === "Request body is too large.";
-    const dependencyUnavailable = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i.test(errorCause(error) ?? "");
+    const dependencyUnavailable = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|InvalidArgumentError|invalid onError method/i.test(errorCause(error) ?? "");
     const responseMessage = dependencyUnavailable ? "The distributed rate-limit service is unavailable. Please try again later." : timeout ? "The target took too long to respond." : message;
     const status = dependencyUnavailable ? 503 : timeout ? 504 : tooLarge ? 413 : 400;
     return NextResponse.json({ error: responseMessage }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": id } });

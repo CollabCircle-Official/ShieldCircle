@@ -36,6 +36,16 @@ describe("security scoring", () => {
     expect(result.findings.find((finding) => finding.id === "x-frame-options")).toMatchObject({ status: "pass", earned: 15 });
   });
 
+  it("does not treat frame-ancestors wildcard as protection", () => {
+    const result = evaluateHeaders(new Headers({ "content-security-policy": "default-src 'self'; frame-ancestors *" }));
+    expect(result.findings.find((finding) => finding.id === "x-frame-options")).toMatchObject({ status: "fail", earned: 0 });
+  });
+
+  it("does not award HSTS credit when the response was delivered over HTTP", () => {
+    const result = evaluateHeaders(new Headers({ "strict-transport-security": "max-age=31536000" }), { url: new URL("http://example.com") });
+    expect(result.findings.find((finding) => finding.id === "strict-transport-security")).toMatchObject({ status: "fail", earned: 0 });
+  });
+
   it("distinguishes report-only CSP from an enforced policy", () => {
     const result = evaluateHeaders(new Headers({ "content-security-policy-report-only": "default-src 'self'; report-to csp" }));
     expect(result.findings[0]).toMatchObject({ status: "warn", severity: "medium", earned: 8 });

@@ -56,7 +56,7 @@ Passing controls receive full credit. Partially effective configurations receive
 | 50-64 | D |
 | 0-49 | F |
 
-The methodology version is included in every report. A warning means a defense is absent or weaker than the benchmark; it is not proof of an active vulnerability. See the live [methodology page](https://shieldcircle.vercel.app/methodology).
+The methodology version is included in every report. Version 2.2 does not award HSTS credit for HTTP responses and does not treat `frame-ancestors *` as frame protection. A warning means a defense is absent or weaker than the benchmark; it is not proof of an active vulnerability. See the live [methodology page](https://shieldcircle.vercel.app/methodology).
 
 ## System flow
 
@@ -259,7 +259,7 @@ ShieldCircle has no accounts or scan-history database and does not intentionally
 | `npm run build` | Build for production |
 | `npm start` | Serve a production build |
 | `npm run lint` | Run ESLint |
-| `npm test` | Run 28 Vitest tests |
+| `npm test` | Run 32 Vitest tests |
 | `npm run test:watch` | Run Vitest in watch mode |
 | `npm run test:e2e` | Run 8 desktop/mobile and accessibility checks |
 | `npm run test:e2e:update` | Update Playwright snapshots |
@@ -267,7 +267,7 @@ ShieldCircle has no accounts or scan-history database and does not intentionally
 
 ## Quality gates
 
-The suite currently has 28 unit/integration tests across six files and 8 end-to-end checks across desktop Chromium and a mobile viewport. Axe checks serious accessibility violations. GitHub Actions runs lint, tests, TypeScript, a high-severity dependency audit, build, and browser checks on pull requests and `main`.
+The suite currently has 32 unit/integration tests across six files and 8 end-to-end checks across desktop Chromium and a mobile viewport. Axe checks serious accessibility violations. GitHub Actions runs lint, tests, TypeScript, a high-severity dependency audit, build, and browser checks on pull requests and `main`.
 
 ```bash
 npm run check

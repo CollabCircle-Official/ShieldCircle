@@ -8,17 +8,25 @@ export function inspectTls(url: URL, target: ResolvedTarget): Promise<TlsDetails
   return new Promise((resolve) => {
     const socket = tls.connect({ host: target.address, port: 443, servername: url.hostname, rejectUnauthorized: true, timeout: 5_000 }, () => {
       const certificate = socket.getPeerCertificate();
-      const validTo = new Date(certificate.valid_to);
+      const validFromMs = Date.parse(certificate.valid_from ?? "");
+      const validToMs = Date.parse(certificate.valid_to ?? "");
+      if (!Number.isFinite(validFromMs) || !Number.isFinite(validToMs)) {
+        socket.destroy();
+        resolve(null);
+        return;
+      }
+      const validFrom = new Date(validFromMs);
+      const validTo = new Date(validToMs);
       resolve({
         protocol: socket.getProtocol() ?? "unknown",
-        validFrom: new Date(certificate.valid_from).toISOString(),
+        validFrom: validFrom.toISOString(),
         validTo: validTo.toISOString(),
-        daysRemaining: Math.max(0, Math.floor((validTo.getTime() - Date.now()) / 86_400_000)),
+        daysRemaining: Math.max(0, Math.floor((validToMs - Date.now()) / 86_400_000)),
         issuer: [certificate.issuer?.O ?? certificate.issuer?.CN ?? "unknown"].flat().join(", "),
       });
       socket.end();
     });
     socket.once("timeout", () => { socket.destroy(); resolve(null); });
-    socket.once("error", () => resolve(null));
+    socket.once("error", () => { socket.destroy(); resolve(null); });
   });
 }

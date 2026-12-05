@@ -1,5 +1,5 @@
 import { HEADER_RULES } from "./rules";
-import type { HeaderFinding } from "./types";
+import type { EvaluationContext, HeaderFinding } from "./types";
 
 export function gradeForScore(score: number): string {
   if (score >= 95) return "A+";
@@ -11,10 +11,10 @@ export function gradeForScore(score: number): string {
 }
 
 /** Evaluate all rules using each rule's evidence-based partial-credit ratio. */
-export function evaluateHeaders(headers: Headers): { findings: HeaderFinding[]; score: number; grade: string } {
+export function evaluateHeaders(headers: Headers, context?: EvaluationContext): { findings: HeaderFinding[]; score: number; grade: string } {
   const findings = HEADER_RULES.map((rule) => {
     const value = headers.get(rule.header);
-    const assessment = rule.evaluate(value, headers);
+    const assessment = rule.evaluate(value, headers, context);
     const defaultRatio = assessment.status === "pass" ? 1 : assessment.status === "warn" ? .5 : 0;
     const earned = Math.round(rule.weight * (assessment.earnedRatio ?? defaultRatio));
     const { earnedRatio: _earnedRatio, ...publicAssessment } = assessment;

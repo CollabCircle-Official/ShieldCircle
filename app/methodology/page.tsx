@@ -4,7 +4,7 @@ import { DocumentPage } from "@/components/document-page";
 export const metadata: Metadata = { title: "Scoring Methodology — ShieldCircle", description: "How ShieldCircle evaluates HTTP response-header configuration." };
 
 export default function MethodologyPage() {
-  return <DocumentPage label="METHODOLOGY 2.1" title="Transparent by design">
+  return <DocumentPage label="METHODOLOGY 2.2" title="Transparent by design">
     <p>ShieldCircle evaluates the response returned to its server-side scanner. The grade describes observed header configuration, not the overall security of a website.</p>
     <h2>Weighted controls</h2>
     <table><thead><tr><th>Control</th><th>Weight</th></tr></thead><tbody>

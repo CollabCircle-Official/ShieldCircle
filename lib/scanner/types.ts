@@ -11,6 +11,10 @@ export interface RuleAssessment {
   confidence?: Confidence;
 }
 
+export interface EvaluationContext {
+  url?: URL;
+}
+
 export interface HeaderRule {
   id: string;
   header: string;
@@ -21,7 +25,7 @@ export interface HeaderRule {
   severity: Exclude<Severity, "secure">;
   weight: number;
   standard: string;
-  evaluate: (value: string | null, headers: Headers) => RuleAssessment;
+  evaluate: (value: string | null, headers: Headers, context?: EvaluationContext) => RuleAssessment;
 }
 
 export interface HeaderFinding {
@@ -43,7 +47,7 @@ export interface HeaderFinding {
 }
 
 export interface ScanResult {
-  methodologyVersion: "2.1";
+  methodologyVersion: "2.2";
   requestedUrl: string;
   finalUrl: string;
   statusCode: number;

@@ -50,7 +50,7 @@ async function fetchPinned(url: URL): Promise<PinnedResponse> {
       redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { "User-Agent": "ShieldCircle/2.1 Security Header Scanner", Accept: "text/html,*/*;q=0.1" },
+      headers: { "User-Agent": "ShieldCircle/2.2 Security Header Scanner", Accept: "text/html,*/*;q=0.1" },
       dispatcher,
     } as RequestInit & { dispatcher: Dispatcher });
     return { response, dispatcher, target };
@@ -97,10 +97,10 @@ export async function scanTarget(input: string): Promise<ScanResult> {
   }
 
   if (!finalHeaders) throw new Error("The target did not return a response.");
-  const assessment = evaluateHeaders(finalHeaders);
+  const assessment = evaluateHeaders(finalHeaders, { url: current });
   const tls = finalTarget ? await inspectTls(current, finalTarget) : null;
   return {
-    methodologyVersion: "2.1",
+    methodologyVersion: "2.2",
     requestedUrl: requested.toString(), finalUrl: current.toString(), statusCode: finalStatus,
     scannedAt: new Date().toISOString(), durationMs: Math.round(performance.now() - started), redirectChain,
     ...assessment, passed: assessment.findings.filter((item) => item.status === "pass").length,

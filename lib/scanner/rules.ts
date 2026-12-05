@@ -1,5 +1,5 @@
 import { analyzeCsp } from "./csp";
-import type { HeaderRule, RuleAssessment } from "./types";
+import type { EvaluationContext, HeaderRule, RuleAssessment } from "./types";
 
 const secureReferrerPolicies = new Set(["no-referrer", "same-origin", "strict-origin", "strict-origin-when-cross-origin"]);
 const sensitivePermissions = ["camera", "microphone", "geolocation"];
@@ -21,7 +21,8 @@ function evaluateCsp(value: string | null, headers: Headers): RuleAssessment {
   };
 }
 
-function evaluateHsts(value: string | null): RuleAssessment {
+function evaluateHsts(value: string | null, _headers: Headers, context?: EvaluationContext): RuleAssessment {
+  if (context?.url?.protocol === "http:") return { status: "fail", severity: "high", summary: "HSTS was observed over HTTP and is ignored by browsers.", evidence: ["Strict-Transport-Security only takes effect when delivered over HTTPS."], confidence: "high" };
   if (!value) return { status: "fail", severity: "high", summary: "HSTS is missing.", evidence: ["No Strict-Transport-Security header was observed."], confidence: "high" };
   const match = value.match(/(?:^|;)\s*max-age\s*=\s*(\d+)/i);
   const seconds = match ? Number(match[1]) : 0;
@@ -34,7 +35,7 @@ function evaluateHsts(value: string | null): RuleAssessment {
 function evaluateFrame(value: string | null, headers: Headers): RuleAssessment {
   const cspValue = headers.get("content-security-policy");
   const ancestors = cspValue ? analyzeCsp(cspValue).frameAncestors : null;
-  const cspProtects = Boolean(ancestors?.length);
+  const cspProtects = Boolean(ancestors?.length && !ancestors.includes("*"));
   const xfoProtects = Boolean(value && /^(deny|sameorigin)$/i.test(value.trim()));
   if (cspProtects && xfoProtects) return { status: "pass", summary: "Modern CSP and legacy frame protections are both configured.", evidence: [`CSP frame-ancestors: ${ancestors?.join(" ")}`, `X-Frame-Options: ${value}`], confidence: "high" };
   if (cspProtects) return { status: "pass", summary: "CSP frame-ancestors restricts embedding in modern browsers.", evidence: [`CSP frame-ancestors: ${ancestors?.join(" ")}`], confidence: "high" };

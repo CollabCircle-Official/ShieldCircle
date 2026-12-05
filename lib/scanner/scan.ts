@@ -1,4 +1,4 @@
-import { Agent, type Dispatcher } from "undici";
+import { Agent, fetch as undiciFetch } from "undici";
 import { collectObservations } from "./observations";
 import { evaluateHeaders } from "./score";
 import type { ScanResult } from "./types";
@@ -45,14 +45,17 @@ async function fetchPinned(url: URL): Promise<PinnedResponse> {
     },
   });
   try {
-    const response = await fetch(url, {
+    // Use Undici directly because Next/Vercel wraps global fetch with an
+    // Edge-compatible dispatcher that rejects custom DNS-pinning agents.
+    const nodeFetch = undiciFetch as unknown as (input: URL, init?: Record<string, unknown>) => Promise<Response>;
+    const response = await nodeFetch(url, {
       method: "GET",
       redirect: "manual",
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { "User-Agent": "ShieldCircle/2.2 Security Header Scanner", Accept: "text/html,*/*;q=0.1" },
       dispatcher,
-    } as RequestInit & { dispatcher: Dispatcher });
+    });
     return { response, dispatcher, target };
   } catch (error) {
     await dispatcher.close();

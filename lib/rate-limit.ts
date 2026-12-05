@@ -8,10 +8,33 @@ const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 10;
 const buckets = new Map<string, Bucket>();
 const hasRedis = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
-const distributedLimiter = hasRedis ? new Ratelimit({
-  redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
+const redisClient = hasRedis ? Redis.fromEnv() : null;
+const distributedLimiter = redisClient ? new Ratelimit({
+  redis: redisClient, limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
   prefix: "shieldcircle:scan", analytics: true,
 }) : null;
+
+export const distributedRateLimitConfigured = hasRedis;
+
+/** Verifies the configured Redis endpoint without consuming a scan quota. */
+export async function checkDistributedRateLimit(): Promise<boolean> {
+  if (!redisClient) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      redisClient.ping(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Distributed rate-limit health check timed out.")), 3_000);
+        timer.unref?.();
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function consumeLocal(identifier: string, now: number): QuotaResult {
   const current = buckets.get(identifier);

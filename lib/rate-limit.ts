@@ -25,7 +25,13 @@ const redisConfig = parseRedisConfig(process.env.UPSTASH_REDIS_REST_URL, process
 // Next/Vercel's server-side fetch implementation does not need the Node
 // client's keep-alive hint. Leaving it enabled can make the bundled Undici
 // dispatcher reject the request with `invalid onError method`.
-const redisClient = redisConfig ? new Redis({ ...redisConfig, keepAlive: false }) : null;
+const redisClient = redisConfig ? new Redis({
+  ...redisConfig,
+  keepAlive: false,
+  // Avoid the Redis client's auto-pipeline dispatcher. It is incompatible
+  // with the fetch dispatcher bundled into this Next/Vercel runtime.
+  enableAutoPipelining: false,
+}) : null;
 const REDIS_KEY_PREFIX = "shieldcircle:scan";
 
 export const distributedRateLimitConfigured = Boolean(redisConfig);

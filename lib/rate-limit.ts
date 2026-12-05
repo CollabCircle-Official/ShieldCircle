@@ -1,4 +1,3 @@
-import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
 
 interface Bucket { count: number; resetsAt: number }
@@ -27,12 +26,29 @@ const redisConfig = parseRedisConfig(process.env.UPSTASH_REDIS_REST_URL, process
 // client's keep-alive hint. Leaving it enabled can make the bundled Undici
 // dispatcher reject the request with `invalid onError method`.
 const redisClient = redisConfig ? new Redis({ ...redisConfig, keepAlive: false }) : null;
-const distributedLimiter = redisClient ? new Ratelimit({
-  redis: redisClient, limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
-  prefix: "shieldcircle:scan",
-}) : null;
+const REDIS_KEY_PREFIX = "shieldcircle:scan";
 
 export const distributedRateLimitConfigured = Boolean(redisConfig);
+
+/**
+ * Uses Redis primitives instead of @upstash/ratelimit's Lua/eval path.
+ * This keeps the limiter compatible with Vercel's bundled fetch runtime while
+ * retaining a shared counter across serverless instances.
+ */
+async function consumeDistributed(identifier: string): Promise<QuotaResult> {
+  if (!redisClient) throw new Error("Distributed rate-limit client is not configured.");
+  const key = `${REDIS_KEY_PREFIX}:${identifier}`;
+  const count = await redisClient.incr(key);
+  if (count === 1) await redisClient.expire(key, WINDOW_MS / 1000);
+  const ttl = await redisClient.ttl(key);
+  const retryAfter = Math.max(1, ttl > 0 ? ttl : Math.ceil(WINDOW_MS / 1000));
+  return {
+    allowed: count <= MAX_REQUESTS,
+    remaining: Math.max(0, MAX_REQUESTS - count),
+    retryAfter: count > MAX_REQUESTS ? retryAfter : 0,
+    configured: true,
+  };
+}
 
 /** Verifies the configured Redis endpoint without consuming a scan quota. */
 export async function checkDistributedRateLimit(): Promise<boolean> {
@@ -67,10 +83,7 @@ function consumeLocal(identifier: string, now: number): QuotaResult {
 
 /** Uses shared Redis in production and a deterministic local bucket in development/test. */
 export async function consumeScanQuota(identifier: string, now = Date.now()): Promise<QuotaResult> {
-  if (distributedLimiter) {
-    const result = await distributedLimiter.limit(identifier);
-    return { allowed: result.success, remaining: result.remaining, retryAfter: result.success ? 0 : Math.max(1, Math.ceil((result.reset - now) / 1000)), configured: true };
-  }
+  if (redisClient) return consumeDistributed(identifier);
   const localAllowed = process.env.NODE_ENV !== "production" || process.env.ALLOW_IN_MEMORY_RATE_LIMIT === "true";
   if (!localAllowed) return { allowed: false, remaining: 0, retryAfter: 0, configured: false };
   return consumeLocal(identifier, now);

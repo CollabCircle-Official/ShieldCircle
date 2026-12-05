@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { scanTarget } from "@/lib/scanner/scan";
 import { consumeScanQuota } from "@/lib/rate-limit";
-import { anonymize, logEvent, requestId } from "@/lib/logging";
+import { anonymize, errorCause, logEvent, requestId } from "@/lib/logging";
 import { acquireScanSlot } from "@/lib/concurrency";
 import { readScanBody } from "@/lib/request-body";
 
@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "The scan could not be completed.";
     const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
-    logEvent("scan.failed", { requestId: id, reason: error instanceof Error ? error.name : "Unknown", durationMs: Math.round(performance.now() - started) });
+    logEvent("scan.failed", { requestId: id, reason: error instanceof Error ? error.name : "Unknown", cause: errorCause(error), durationMs: Math.round(performance.now() - started) });
     const tooLarge = error instanceof RangeError && message === "Request body is too large.";
     return NextResponse.json({ error: timeout ? "The target took too long to respond." : message }, { status: timeout ? 504 : tooLarge ? 413 : 400, headers: { "X-Request-Id": id } });
   }

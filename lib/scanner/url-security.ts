@@ -35,6 +35,13 @@ function isPrivateIp(address: string): boolean {
 /** Reject hostnames resolving to local, private, link-local, or reserved networks. */
 export interface ResolvedTarget { address: string; family: 4 | 6 }
 
+/** Prefer IPv4 for runtimes without reliable outbound IPv6, while retaining IPv6-only targets. */
+export function selectConnectionTarget(targets: ResolvedTarget[]): ResolvedTarget {
+  const target = targets.find(({ family }) => family === 4) ?? targets[0];
+  if (!target) throw new Error("The target domain could not be resolved.");
+  return target;
+}
+
 export async function assertPublicTarget(url: URL): Promise<ResolvedTarget[]> {
   const hostname = url.hostname.toLowerCase().replace(/\.$/, "");
   if (BLOCKED_HOSTS.has(hostname) || hostname.endsWith(".localhost") || hostname.endsWith(".local")) {

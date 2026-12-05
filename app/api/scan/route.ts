@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     if (!quota.configured) return NextResponse.json({ error: "Scanner rate limiting is not configured for this deployment." }, { status: 503, headers: { "X-Request-Id": id } });
     if (!quota.allowed) return NextResponse.json(
       { error: "Too many scans. Please wait before trying again." },
-      { status: 429, headers: { "Retry-After": String(quota.retryAfter), "X-RateLimit-Remaining": "0" } },
+      { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(quota.retryAfter), "X-RateLimit-Remaining": "0", "X-Request-Id": id } },
     );
     const body = await readScanBody(request);
     if (typeof body.url !== "string") return NextResponse.json({ error: "A URL is required." }, { status: 400 });
@@ -34,6 +34,9 @@ export async function POST(request: Request) {
     const timeout = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
     logEvent("scan.failed", { requestId: id, reason: error instanceof Error ? error.name : "Unknown", cause: errorCause(error), durationMs: Math.round(performance.now() - started) });
     const tooLarge = error instanceof RangeError && message === "Request body is too large.";
-    return NextResponse.json({ error: timeout ? "The target took too long to respond." : message }, { status: timeout ? 504 : tooLarge ? 413 : 400, headers: { "X-Request-Id": id } });
+    const dependencyUnavailable = /ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ECONNRESET|ETIMEDOUT|InvalidArgumentError|invalid onError method/i.test(errorCause(error) ?? "");
+    const responseMessage = dependencyUnavailable ? "The distributed rate-limit service is unavailable. Please try again later." : timeout ? "The target took too long to respond." : message;
+    const status = dependencyUnavailable ? 503 : timeout ? 504 : tooLarge ? 413 : 400;
+    return NextResponse.json({ error: responseMessage }, { status, headers: { "Cache-Control": "no-store", "X-Request-Id": id } });
   }
 }

@@ -7,11 +7,52 @@ export interface QuotaResult { allowed: boolean; remaining: number; retryAfter: 
 const WINDOW_MS = 60_000;
 const MAX_REQUESTS = 10;
 const buckets = new Map<string, Bucket>();
-const hasRedis = Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
-const distributedLimiter = hasRedis ? new Ratelimit({
-  redis: Redis.fromEnv(), limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
-  prefix: "shieldcircle:scan", analytics: true,
+export interface RedisConfig { url: string; token: string }
+
+export function parseRedisConfig(urlValue: string | undefined, tokenValue: string | undefined): RedisConfig | null {
+  const url = urlValue?.trim();
+  const token = tokenValue?.trim();
+  if (!url || !token) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== "https:" || parsed.username || parsed.password) return null;
+  } catch {
+    return null;
+  }
+  return { url, token };
+}
+
+const redisConfig = parseRedisConfig(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN);
+// Next/Vercel's server-side fetch implementation does not need the Node
+// client's keep-alive hint. Leaving it enabled can make the bundled Undici
+// dispatcher reject the request with `invalid onError method`.
+const redisClient = redisConfig ? new Redis({ ...redisConfig, keepAlive: false }) : null;
+const distributedLimiter = redisClient ? new Ratelimit({
+  redis: redisClient, limiter: Ratelimit.slidingWindow(MAX_REQUESTS, "1 m"),
+  prefix: "shieldcircle:scan",
 }) : null;
+
+export const distributedRateLimitConfigured = Boolean(redisConfig);
+
+/** Verifies the configured Redis endpoint without consuming a scan quota. */
+export async function checkDistributedRateLimit(): Promise<boolean> {
+  if (!redisClient) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      redisClient.ping(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Distributed rate-limit health check timed out.")), 3_000);
+        timer.unref?.();
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 function consumeLocal(identifier: string, now: number): QuotaResult {
   const current = buckets.get(identifier);

@@ -1,9 +1,62 @@
 "use client";
 
 import { ChangeEvent, useRef, useState } from "react";
-import type { ScanResult } from "@/lib/scanner/types";
+import type { AuditFinding, ScanResult } from "@/lib/scanner/types";
 import { AlertIcon, CheckIcon, GlobeIcon } from "./icons";
 import { ScoreRing } from "./score-ring";
+
+const auditCategories: AuditFinding["category"][] = ["HTTP policies", "Cookies and cache", "Transport", "HTML"];
+const auditStatuses = [
+  { id: "review", label: "Needs review", countLabel: "To review" },
+  { id: "pass", label: "Passed", countLabel: "Passed" },
+  { id: "inconclusive", label: "Inconclusive", countLabel: "Inconclusive" },
+  { id: "not-applicable", label: "Not applicable", countLabel: "Not applicable" },
+] as const;
+
+function ConfigurationAudit({ checks }: { checks: AuditFinding[] }) {
+  return <section className="configuration-audit" aria-labelledby="configuration-audit-heading">
+    <div className="report-heading supplemental-heading">
+      <div><h2 id="configuration-audit-heading">Advanced configuration audit</h2></div>
+      <span>{checks.length} checks · Unscored</span>
+    </div>
+    <ul className="audit-overview" aria-label="Audit status totals">
+      {auditStatuses.map(({ id, countLabel }) => <li key={id} className={`audit-${id}`}>
+        <strong>{checks.filter((check) => check.status === id).length}</strong>
+        <span>{countLabel}</span>
+      </li>)}
+    </ul>
+    <div className="audit-categories">
+      {auditCategories.map((category) => {
+        const categoryChecks = auditStatuses.flatMap(({ id, label }) => checks
+          .filter((check) => check.category === category && check.status === id)
+          .map((check) => ({ ...check, label })));
+        if (!categoryChecks.length) return null;
+        return <section key={category} className="audit-category">
+          <header className="audit-category-heading"><h3>{category}</h3><span>{categoryChecks.length} checks</span></header>
+          {categoryChecks.map((check) => <details key={check.id} className={`audit-check audit-${check.status}`}>
+            <summary>
+              <span className="audit-check-title">{check.title}</span>
+              <span className="audit-status">{check.label}</span>
+              <span className="audit-chevron" aria-hidden="true" />
+            </summary>
+            <div className="audit-evidence">
+              <dl>
+                <dt>What we observed</dt>
+                <dd>{check.evidence}</dd>
+                <dt>What to do</dt>
+                <dd>{check.recommendation}</dd>
+              </dl>
+              <div className="audit-context">
+                <span>{check.confidence} confidence</span>
+                {check.status === "review" && <span>{check.severity} severity</span>}
+              </div>
+            </div>
+          </details>)}
+        </section>;
+      })}
+    </div>
+  </section>;
+}
 
 export function ScanReport({ result }: { result: ScanResult }) {
   const [copied, setCopied] = useState(false);
@@ -64,6 +117,7 @@ export function ScanReport({ result }: { result: ScanResult }) {
         <div className="finding-body"><p>{finding.summary}</p><div className="finding-context"><span>Confidence: <strong>{finding.confidence}</strong></span><span>Reference: <strong>{finding.standard}</strong></span></div>{finding.evidence.length > 0 && <div className="evidence"><b>Analysis evidence</b><ul>{finding.evidence.map((item) => <li key={item}>{item}</li>)}</ul></div>}{finding.value && <div><b>Observed value</b><code className="header-value">{finding.value}</code></div>}<div className="detail-grid"><div><b>Threat mitigated</b><p>{finding.attackVector}</p></div><div><b>Recommendation</b><p>{finding.recommendation}</p></div></div></div>
       </details>)}
     </div>
+    {!!result.audit?.length && <ConfigurationAudit checks={result.audit} />}
     <div className="report-heading supplemental-heading"><div><span className="eyebrow">SUPPLEMENTAL SIGNALS</span><h2>Advanced observations</h2></div><span>Not scored</span></div>
     <div className="observations">
       {result.observations.map((observation) => <article key={observation.id} className={`observation ${observation.status}`}>

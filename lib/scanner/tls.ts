@@ -1,12 +1,14 @@
 import tls from "node:tls";
+import { addAbortListener } from "node:events";
 import type { TlsDetails } from "./types";
 import type { ResolvedTarget } from "./url-security";
 
 /** Inspects the certificate through the same validated IP while verifying the requested hostname. */
-export function inspectTls(url: URL, target: ResolvedTarget): Promise<TlsDetails | null> {
-  if (url.protocol !== "https:") return Promise.resolve(null);
+export function inspectTls(url: URL, target: ResolvedTarget, budget: AbortSignal): Promise<TlsDetails | null> {
+  if (url.protocol !== "https:" || budget.aborted) return Promise.resolve(null);
+  const signal = AbortSignal.any([budget, AbortSignal.timeout(1_500)]);
   return new Promise((resolve) => {
-    const socket = tls.connect({ host: target.address, port: 443, servername: url.hostname, rejectUnauthorized: true, timeout: 5_000 }, () => {
+    const socket = tls.connect({ host: target.address, port: 443, servername: url.hostname, rejectUnauthorized: true }, () => {
       const certificate = socket.getPeerCertificate();
       const validFromMs = Date.parse(certificate.valid_from ?? "");
       const validToMs = Date.parse(certificate.valid_to ?? "");
@@ -26,7 +28,8 @@ export function inspectTls(url: URL, target: ResolvedTarget): Promise<TlsDetails
       });
       socket.end();
     });
-    socket.once("timeout", () => { socket.destroy(); resolve(null); });
+    const subscription = addAbortListener(signal, () => { socket.destroy(); resolve(null); });
+    socket.once("close", () => { subscription[Symbol.dispose](); resolve(null); });
     socket.once("error", () => { socket.destroy(); resolve(null); });
   });
 }

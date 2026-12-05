@@ -150,7 +150,7 @@ The unified App Router project separates UI, API orchestration, evaluation, tran
 
 ## Local setup
 
-Requirements: Node.js 20.9 or newer, npm, and internet access for installation and target scans.
+Requirements: Node.js 20.19 or newer, npm, and internet access for installation and target scans.
 
 ```bash
 git clone <repository-url> ShieldCircle
@@ -209,7 +209,7 @@ Leave `TRUSTED_IP_HEADER` unset on Vercel; ShieldCircle detects Vercel automatic
 { "url": "example.com" }
 ```
 
-Successful output includes requested/final URLs, HTTP status, timing, redirect chain, TLS metadata, score, grade, findings, observations, and methodology version. The production route permits ten scans per client per minute with an Upstash sliding window. It may return `400`, `413`, `429`, `503`, or `504`; responses are not cached.
+Successful output includes requested/final URLs, HTTP status, timing, redirect chain, TLS metadata, score, grade, findings, observations, and methodology version. The additional `audit` array contains unscored HTTP policy, cookie and cache, transport, and static HTML findings. Inconclusive findings identify gaps such as unavailable TLS metadata or a truncated HTML sample. The production route permits ten scans per client in a 60-second fixed window using Upstash Redis. It may return `400`, `413`, `429`, `502`, `503`, or `504`.
 
 Relevant response headers include `X-Request-Id`, `X-RateLimit-Remaining`, and `Retry-After`.
 
@@ -239,7 +239,7 @@ Fetching user-controlled URLs creates SSRF risk. ShieldCircle reduces it by:
 3. Rejecting local, private, link-local, multicast, reserved, and unsafe address ranges.
 4. Pinning connections to validated addresses while retaining TLS hostname verification.
 5. Handling redirects manually and repeating checks at every hop.
-6. Limiting scans to five redirects and a ten-second target timeout.
+6. Limiting scans to five redirects and sharing a twelve-second API budget across the redirect chain and supplemental collection.
 7. Limiting request bodies and sampling at most 512 KiB of eligible HTML.
 8. Returning findings instead of target response bodies.
 9. Limiting concurrent scans per application instance.

@@ -61,6 +61,18 @@ export interface ScanResult {
   findings: HeaderFinding[];
   observations: SecurityObservation[];
   tls: TlsDetails | null;
+  audit?: AuditFinding[];
+}
+
+export interface AuditFinding {
+  id: string;
+  category: "HTTP policies" | "Cookies and cache" | "Transport" | "HTML";
+  title: string;
+  status: "pass" | "review" | "not-applicable" | "inconclusive";
+  severity: "medium" | "low" | "info";
+  confidence: Confidence;
+  evidence: string;
+  recommendation: string;
 }
 
 export interface SecurityObservation {

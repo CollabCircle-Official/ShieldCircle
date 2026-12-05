@@ -2,7 +2,7 @@ import { Agent, type Dispatcher } from "undici";
 import { collectObservations } from "./observations";
 import { evaluateHeaders } from "./score";
 import type { ScanResult } from "./types";
-import { assertPublicTarget, normalizeTarget } from "./url-security";
+import { assertPublicTarget, normalizeTarget, selectConnectionTarget } from "./url-security";
 import { inspectTls } from "./tls";
 
 const TIMEOUT_MS = 10_000;
@@ -32,11 +32,16 @@ async function readBoundedSample(response: Response): Promise<string> {
 
 /** Connects to the DNS result that was validated, closing the check/use gap used by DNS rebinding. */
 async function fetchPinned(url: URL): Promise<PinnedResponse> {
-  const [target] = await assertPublicTarget(url);
+  const targets = await assertPublicTarget(url);
+  const target = selectConnectionTarget(targets);
   const dispatcher = new Agent({
     connect: {
-      // Undici requests all DNS records for Happy Eyeballs; return only the vetted address.
-      lookup: (_hostname, _options, callback) => callback(null, [target]),
+      // Return the same validated address in the shape requested by Node's lookup API.
+      // Vercel may not have reliable outbound IPv6, so selectConnectionTarget prefers IPv4.
+      lookup: (_hostname, options, callback) => {
+        if (options.all) callback(null, [target]);
+        else callback(null, target.address, target.family);
+      },
     },
   });
   try {

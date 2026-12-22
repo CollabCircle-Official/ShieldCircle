@@ -5,5 +5,6 @@ import nextTypeScript from "eslint-config-next/typescript";
 export default defineConfig([
   ...nextVitals,
   ...nextTypeScript,
-  globalIgnores([".next/**", "out/**", "coverage/**", "next-env.d.ts"]),
+  globalIgnores([".next/**", "apps/web/.next/**", "apps/extension/.output/**", "apps/extension/.wxt/**", "out/**", "coverage/**", "node_modules/**", "next-env.d.ts"]),
+  { rules: { "@next/next/no-html-link-for-pages": "off" } },
 ]);

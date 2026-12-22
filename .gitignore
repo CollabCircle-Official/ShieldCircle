@@ -5,6 +5,9 @@ node_modules/
 
 # Next.js output
 .next/
+apps/web/.next/
+apps/extension/.output/
+apps/extension/.wxt/
 out/
 
 # Production builds and coverage

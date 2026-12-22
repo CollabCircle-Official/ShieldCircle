@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Migrated the website into an npm-workspaces monorepo under `apps/web`.
+- Added `@shieldcircle/scanner-core`, shared contracts, brand, and UI packages.
+- Added a local-first WXT Manifest V3 extension with explicit browser capture, IndexedDB reports, baselines, comparisons, and sanitized exports.
+- Added architecture, security, deployment, and Chrome Web Store preparation documentation.
+
 - Hardened production DNS-pinned scanner connections for IPv4/IPv6 runtime differences.
 - Updated dependencies to patched versions and pinned release inputs.
 - Added methodology 2.2 scoring corrections for HTTP HSTS and wildcard frame ancestors.

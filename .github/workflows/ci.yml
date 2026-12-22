@@ -15,9 +15,11 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       - run: npm audit --audit-level=high
-      - run: npm run build
+      - run: npm run build:web
+      - run: npm run build:extension
+      - run: npm run zip:extension
   e2e:
     runs-on: ubuntu-latest
     steps:
@@ -26,7 +28,7 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - run: npm run test:e2e:web
       - uses: actions/upload-artifact@v4
         if: failure()
         with: { name: playwright-report, path: playwright-report/, retention-days: 7 }

@@ -1,0 +1,28 @@
+{
+  "name": "@shieldcircle/web",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@shieldcircle/contracts": "0.2.0",
+    "@shieldcircle/scanner-core": "0.2.0",
+    "@shieldcircle/ui": "0.2.0",
+    "@shieldcircle/brand": "0.2.0",
+    "@upstash/ratelimit": "2.2.4",
+    "@upstash/redis": "1.41.1",
+    "next": "16.5.0",
+    "parse5": "8.1.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "undici": "6.29.2"
+  }
+}

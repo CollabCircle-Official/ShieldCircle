@@ -8,4 +8,6 @@ Do not access data that is not yours, degrade service, or test third-party targe
 
 ## Scope
 
-This process covers ShieldCircle itself. Findings about scanned websites must be reported to their respective owners. Security fixes target the latest `main` branch.
+This process covers ShieldCircle itself, including the website, shared packages, and Chrome extension. Findings about scanned websites must be reported to their respective owners. Security fixes target the latest `main` branch.
+
+The extension is intentionally local-first. Reports must not contain cookie values, credentials, authorization headers, page text, or unredacted CSP nonces. The extension must not be published or granted broader host access without review of `docs/security/PERMISSIONS.md`.

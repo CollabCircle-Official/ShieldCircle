@@ -1,32 +1,29 @@
 {
-  "name": "shieldcircle",
-  "version": "0.1.0",
+  "name": "shieldcircle-monorepo",
   "private": true,
+  "version": "0.2.0",
   "type": "module",
-  "description": "A lightweight HTTP security header scanner by CollabCircle.",
+  "workspaces": ["apps/*", "packages/*"],
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
+    "dev:web": "npm run dev --workspace @shieldcircle/web",
+    "dev:extension": "npm run dev --workspace @shieldcircle/extension",
+    "build:web": "npm run build --workspace @shieldcircle/web",
+    "build:extension": "npm run build --workspace @shieldcircle/extension",
     "lint": "eslint .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:e2e": "playwright test",
-    "test:e2e:update": "playwright test --update-snapshots",
-    "check": "npm run lint && npm test && tsc --noEmit && npm run build"
-  },
-  "dependencies": {
-    "@upstash/ratelimit": "2.2.4",
-    "@upstash/redis": "1.41.1",
-    "next": "16.5.0",
-    "parse5": "8.0.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "undici": "6.29.2"
+    "typecheck": "npm run typecheck --workspace @shieldcircle/web && npm run typecheck --workspace @shieldcircle/extension && npm run typecheck --workspace @shieldcircle/scanner-core",
+    "test": "npm run test:core && npm run test:web && npm run test:extension",
+    "test:core": "npm run test --workspace @shieldcircle/scanner-core",
+    "test:web": "npm run test --workspace @shieldcircle/web",
+    "test:extension": "npm run test --workspace @shieldcircle/extension",
+    "test:e2e:web": "npm run test:e2e --workspace @shieldcircle/web",
+    "test:e2e:extension": "npm run test:e2e --workspace @shieldcircle/extension",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build:web && npm run build:extension",
+    "zip:extension": "npm run zip --workspace @shieldcircle/extension"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.65.2",
+    "@types/chrome": "^0.1.24",
     "@types/node": "26.6.11",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
@@ -35,7 +32,5 @@
     "typescript": "6.0.3",
     "vitest": "5.1.2"
   },
-  "engines": {
-    "node": ">=20.19.0"
-  }
+  "engines": { "node": ">=22.12.0" }
 }

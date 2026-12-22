@@ -1,0 +1,24 @@
+{
+  "name": "@shieldcircle/extension",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wxt dev -b chrome",
+    "build": "wxt build -b chrome",
+    "zip": "wxt zip -b chrome",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@shieldcircle/brand": "0.2.0",
+    "@shieldcircle/contracts": "0.2.0",
+    "@shieldcircle/scanner-core": "0.2.0",
+    "@shieldcircle/ui": "0.2.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "@wxt-dev/module-react": "1.2.2",
+    "wxt": "^0.21.5"
+  }
+}

@@ -2,6 +2,18 @@
 
 > Know what protects your website.
 
+ShieldCircle is now an npm-workspaces monorepo with two independent applications: the existing server-side website scanner in `apps/web` and a browser-native, local-first Chrome extension in `apps/extension`. Both use the versioned `@shieldcircle/scanner-core` evaluator. The extension captures only user-authorized browser observations locally; it does not forward internal or authenticated-page data to the public scanner API.
+
+```bash
+npm install
+npm run dev:web
+npm run dev:extension
+npm run check
+npm run zip:extension
+```
+
+See [docs/architecture/MONOREPO_ARCHITECTURE.md](docs/architecture/MONOREPO_ARCHITECTURE.md), [docs/development/EXTENSION_DEVELOPMENT.md](docs/development/EXTENSION_DEVELOPMENT.md), and [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) for the full architecture and release status.
+
 [ShieldCircle](https://shieldcircle.vercel.app) is a lightweight, browser-based HTTP Security Header & Threat Scanner built by **CollabCircle**. It inspects a public website's response, evaluates important browser security controls, and presents a 0-100 score, an A+ through F grade, evidence, and remediation guidance.
 
 **Live application:** [https://shieldcircle.vercel.app](https://shieldcircle.vercel.app)
@@ -16,7 +28,7 @@ ShieldCircle reports signals observed in one HTTP response. It does **not** prov
 
 | Desktop | Mobile |
 | --- | --- |
-| ![ShieldCircle desktop interface](public/screenshots/shieldcircle-desktop.png) | ![ShieldCircle mobile interface](public/screenshots/shieldcircle-mobile.png) |
+| ![ShieldCircle desktop interface](apps/web/public/screenshots/shieldcircle-desktop.png) | ![ShieldCircle mobile interface](apps/web/public/screenshots/shieldcircle-mobile.png) |
 
 ## Features
 
@@ -100,45 +112,17 @@ sequenceDiagram
 
 ```text
 ShieldCircle/
-|-- app/
-|   |-- api/health/route.ts       # Readiness endpoint
-|   |-- api/scan/route.ts         # Rate-limited scan endpoint
-|   |-- faq/                      # FAQ page
-|   |-- methodology/              # Scoring documentation
-|   |-- privacy/                  # Privacy page
-|   |-- terms/                    # Responsible-use terms
-|   |-- global-error.tsx
-|   |-- layout.tsx
-|   |-- page.tsx
-|   |-- robots.ts
-|   `-- sitemap.ts
-|-- components/                   # Modular interface components
-|-- lib/
-|   |-- scanner/
-|   |   |-- csp.ts                # CSP parser and analysis
-|   |   |-- observations.ts       # Non-scored signals
-|   |   |-- rules.ts              # Weighted header rules
-|   |   |-- scan.ts               # Safe fetch orchestration
-|   |   |-- score.ts              # Score and grade calculation
-|   |   |-- tls.ts                # TLS inspection
-|   |   |-- types.ts              # Shared contracts
-|   |   `-- url-security.ts       # URL, DNS, and SSRF checks
-|   |-- concurrency.ts
-|   |-- logging.ts
-|   |-- rate-limit.ts
-|   |-- request-body.ts
-|   |-- site.ts
-|   `-- socials.ts
-|-- public/screenshots/
-|-- tests/e2e/
-|-- proxy.ts                      # Per-request nonce CSP
-|-- next.config.ts                # Security headers
-|-- playwright.config.ts
-|-- vercel.json
-`-- vitest.config.ts
+|-- apps/web/                    # Existing Next.js website and Node scanner
+|-- apps/extension/              # WXT Manifest V3 browser-native auditor
+|-- packages/scanner-core/       # Shared CSP, rules, scoring, audit, comparison
+|-- packages/contracts/          # Shared capture/report/project contracts
+|-- packages/ui/                 # Small shared React primitives
+|-- packages/brand/              # Shared product identity
+|-- docs/                        # Architecture, security, release, and runbooks
+`-- package.json                 # npm workspace root and developer commands
 ```
 
-The unified App Router project separates UI, API orchestration, evaluation, transport safeguards, and shared contracts into focused modules.
+The website retains server-only transport safeguards. The extension performs explicit, local browser capture and evaluates equivalent observations through the shared core.
 
 ## Technology
 
@@ -150,7 +134,7 @@ The unified App Router project separates UI, API orchestration, evaluation, tran
 
 ## Local setup
 
-Requirements: Node.js 20.19 or newer, npm, and internet access for installation and target scans.
+Requirements: Node.js 22.12 or newer, npm, and internet access for installation and target scans. WXT 0.21 requires Node 22 or newer.
 
 ```bash
 git clone <repository-url> ShieldCircle
@@ -166,7 +150,7 @@ PowerShell equivalent for the environment file:
 Copy-Item .env.example .env
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Development uses an in-memory rate limiter if Upstash is absent. Production fails closed unless distributed limiting is configured.
+Open [http://localhost:3000](http://localhost:3000) after `npm run dev:web`. Development uses an in-memory rate limiter if Upstash is absent. Production fails closed unless distributed limiting is configured. Load `apps/extension/.output/chrome-mv3` in Chrome after `npm run build:extension`.
 
 ## Environment variables
 
@@ -288,7 +272,7 @@ ShieldCircle needs a Node.js-capable runtime because `/api/scan` performs server
 6. Confirm `/api/health` returns `status: "ok"` and `distributedRateLimit: true`.
 7. Complete a production scan.
 
-`vercel.json` gives `/api/scan` a 15-second maximum duration. The target timeout is shorter so the route can return a controlled response first.
+`apps/web/vercel.json` gives `/api/scan` a 15-second maximum duration. The target timeout is shorter so the route can return a controlled response first. See `docs/deployment/VERCEL_MIGRATION.md` before changing the Vercel Root Directory.
 
 ### Production operations
 
@@ -302,7 +286,7 @@ ShieldCircle needs a Node.js-capable runtime because `/api/scan` performs server
 
 ## Extending the scanner
 
-Add scored checks in `lib/scanner/rules.ts`, keep total weight at 100, update shared contracts if needed, add secure/partial/malformed/missing test cases, and version methodology changes. Add non-scored signals in `lib/scanner/observations.ts`.
+Add scored checks in `packages/scanner-core/src/rules.ts`, keep total weight at 100, update shared contracts if needed, add secure/partial/malformed/missing test cases, and version methodology changes. Add non-scored signals in `packages/scanner-core/src/observations.ts`.
 
 ## Responsible use
 

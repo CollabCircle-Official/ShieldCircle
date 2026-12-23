@@ -1,0 +1,25 @@
+body { min-width: 250px; overflow-wrap: anywhere; }
+.sc-popup { width: min(380px, 100vw); }
+.sc-actions { align-items: center; margin-block: 8px; }
+.sc-shell a { color: #7ef6a0; }
+.sc-shell form label, .sc-workspace section > label { display: block; margin-block: 8px; }
+.sc-shell input, .sc-shell select, .sc-shell textarea, .sc-shell button {
+  font: inherit;
+  max-width: 100%;
+}
+.sc-shell input:not([type="checkbox"]), .sc-shell select, .sc-shell textarea, .sc-shell button {
+  border: 1px solid #31573c;
+  padding: 6px 9px;
+}
+.sc-shell :focus-visible { outline: 2px solid #7ef6a0; outline-offset: 3px; }
+.sc-shell button:disabled { opacity: .6; }
+.sc-shell button + button { margin-inline-start: 6px; }
+.sc-preview { max-height: 18rem; overflow: auto; white-space: pre-wrap; }
+.sc-finding summary { color: #f1f7f2; }
+.sc-shell dt { font-weight: 600; }
+.sc-shell dd { margin: 0 0 8px; }
+.sc-table article > span { min-width: 0; }
+@media (max-width: 380px) {
+  .sc-shell { padding: 12px; }
+  .sc-table article { grid-template-columns: minmax(0, 1fr) auto; }
+}

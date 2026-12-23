@@ -2,7 +2,19 @@
 
 Local builds use the repository's root npm lockfile and Node.js 22.12 or newer. Confirm the branch passes `npm run check` and `npm run test:e2e:web` before opening a Vercel Preview.
 
-For an approved cutover, select `apps/web` as Root Directory and enable access to source files outside that directory so the shared packages resolve. Select the Next.js preset and a Node.js line meeting the repository engine requirement. Use the root workspace lockfile. If install/build commands need explicit overrides, use `cd ../.. && npm ci` and `cd ../.. && npm run build:web` when the commands run from `apps/web`. Validate settings on Preview before promoting.
+For a deployment from the monorepo branch, set these values in the Vercel project's Build and Deployment settings.
+
+| Setting | Value |
+| --- | --- |
+| Root Directory | `apps/web` |
+| Include source files outside of the Root Directory | Enabled, for `packages/*` and the root workspace |
+| Framework Preset | Next.js |
+| Node.js Version | 22.x, with a runtime meeting the repository minimum of 22.12 |
+| Install Command, Build Command, Output Directory | Leave overrides off so Vercel can detect the npm workspace and Next.js output |
+
+The repository uses one root `package-lock.json`. From the repository root, `npm run build:web` is the local equivalent. Inside `apps/web`, the workspace build script is `npm run build`.
+
+If a build log shows `shieldcircle-monorepo@0.2.0 vercel-build` followed by `Couldn't find any pages or app directory`, Vercel is building from the workspace root. Set Root Directory to `apps/web`, clear any stale build and output overrides, save, and start a fresh **Preview** deployment of the monorepo branch. The Next.js routes and the function config are both under `apps/web`. Keep the prior production deployment available until Preview verification passes.
 
 Set Preview-scoped `SITE_URL`, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Keep the production domain and existing scoped values. Verify the 15-second route configuration from `apps/web/vercel.json`. Preview must return ready from `/api/health`, return a real report on an authorized production-mode scan, and preserve response headers, policy routes, sitemap and robots behavior. Check invalid input returns a controlled error and confirm that the configured distributed rate limiter returns its expected quota headers.
 

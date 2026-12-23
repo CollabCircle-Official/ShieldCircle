@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
+import { appendFile, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { inflateRawSync } from "node:zlib";
 
@@ -16,9 +16,12 @@ assert.equal(manifest.host_permissions, undefined);
 assert.equal(manifest.externally_connectable, undefined);
 
 const names = await readdir(output);
-const archive = names.find((name) => name.endsWith(`-${manifest.version}-chrome.zip`));
-assert.ok(archive, "Chrome ZIP was not found.");
-const bytes = await readFile(join(output, archive));
+const archives = names.filter((name) => name.endsWith(`-${manifest.version}-chrome.zip`));
+assert.equal(archives.length, 1, "Expected exactly one Chrome ZIP for the manifest version.");
+const [archive] = archives;
+assert.match(archive, /^[a-z0-9][a-z0-9._-]*\.zip$/i);
+const archivePath = `${output}/${archive}`;
+const bytes = await readFile(archivePath);
 const eocd = bytes.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
 assert.ok(eocd >= 0, "ZIP directory was not found.");
 const count = bytes.readUInt16LE(eocd + 10);
@@ -52,4 +55,7 @@ for (const entry of ["manifest.json", manifest.background.service_worker, manife
   manifest.side_panel.default_path, manifest.options_ui.page, "workspace.html", ...Object.values(manifest.icons)]) {
   assert.ok(files.has(entry), `Missing packaged entry: ${entry}`);
 }
-console.log(`Verified ${join(output, archive)}: ${files.size} files, ${bytes.length} bytes.`);
+if (process.env.GITHUB_OUTPUT) {
+  await appendFile(process.env.GITHUB_OUTPUT, `archive-path=${archivePath}\n`, "utf8");
+}
+console.log(`Verified ${archivePath}: ${files.size} files, ${bytes.length} bytes.`);

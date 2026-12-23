@@ -20,11 +20,14 @@ jobs:
       - run: npm run build:web
       - run: npm run build:extension
       - run: npm run zip:extension
-      - run: npm run verify:extension
+      - name: Verify Chrome extension ZIP
+        id: verify-extension
+        run: npm run verify:extension
       - uses: actions/upload-artifact@v4
         with:
           name: shieldcircle-chrome-extension
-          path: apps/extension/.output/*.zip
+          path: ${{ steps.verify-extension.outputs.archive-path }}
+          include-hidden-files: true
           if-no-files-found: error
   e2e:
     runs-on: ubuntu-latest

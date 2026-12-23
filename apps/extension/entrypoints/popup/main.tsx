@@ -1,77 +1,84 @@
 import { createRoot } from "react-dom/client";
-import { browser } from "wxt/browser";
 import { useEffect, useState } from "react";
-import type { ExtensionReport } from "@shieldcircle/contracts";
-import { ScoreBadge } from "@shieldcircle/ui";
-import { safeOrigin } from "../../services/privacy";
+import { browser } from "wxt/browser";
+import { scanOrigin } from "../../services/scan/target";
+import { sourceLabel } from "../../services/scan/source";
+import { useActiveScan } from "../../services/scan/use-active-scan";
+import { ScanScore } from "../../components/scan-score";
 import "../../assets/extension.css";
 import "../../assets/workspace.css";
-
-type Status = { state: string; report?: ExtensionReport; note?: string };
+import "../../assets/scan.css";
 
 function Popup() {
-  const [tab, setTab] = useState<chrome.tabs.Tab>();
-  const [result, setResult] = useState<Status>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const origin = safeOrigin(tab?.url ?? "");
-  const supported = origin !== "https://redacted.invalid";
-
-  async function refresh() {
-    const [current] = await browser.tabs.query({ active: true, currentWindow: true });
-    setTab(current);
-    const response = current?.id === undefined ? undefined : await browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: current.id });
-    setResult(response?.session);
-  }
-
+  const { tab, report, busy, start, cancel, note } = useActiveScan();
+  const [panelError, setPanelError] = useState("");
+  const [intro, setIntro] = useState(false);
+  const origin = scanOrigin(tab?.url, "live");
+  const quick = scanOrigin(tab?.url, "quick");
+  const displayedOrigin = report?.finalUrl ?? origin;
+  const target = displayedOrigin ? new URL(displayedOrigin) : undefined;
+  const completedQuick = report?.capture.source === "quick-scan";
   useEffect(() => {
-    const update = () => { void refresh().catch(() => setError("Capture status is unavailable.")); };
-    const changed = (message: { type?: string }) => { if (message.type === "CAPTURE_CHANGED") update(); };
-    update();
-    browser.runtime.onMessage.addListener(changed);
-    browser.tabs.onActivated.addListener(update);
-    return () => {
-      browser.runtime.onMessage.removeListener(changed);
-      browser.tabs.onActivated.removeListener(update);
-    };
-  }, []);
+    let mounted = true;
+    const preference = completedQuick
+      ? browser.storage.local.set({ "scan-intro-dismissed": true }).then(() => false)
+      : browser.storage.local.get("scan-intro-dismissed").then(values => !values["scan-intro-dismissed"]);
+    void preference.then(show => { if (mounted) setIntro(show); }).catch(() => undefined);
+    return () => { mounted = false; };
+  }, [completedQuick]);
 
-  async function start() {
-    if (tab?.id === undefined || !supported) return;
-    const url = new URL(origin);
-    const origins = [`${url.protocol}//${url.hostname}/*`];
-    setBusy(true);
-    setError("");
-    try {
-      // Request access directly from the click handler.
-      if (!await browser.permissions.request({ origins })) throw new Error("Site access was denied.");
-      const response = await browser.runtime.sendMessage({ type: "CAPTURE_START", tabId: tab.id });
-      if (!response?.ok) throw new Error(response?.error ?? "Capture could not start.");
-      await refresh();
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Capture could not start."); }
-    finally { setBusy(false); }
+  function openReport() {
+    if (tab?.id === undefined) return;
+    void browser.sidePanel.open({ tabId: tab.id }).catch(() => setPanelError("Chrome could not open the report panel."));
   }
 
-  const report = result?.report;
-  const waiting = result?.state === "armed" || result?.state === "capturing";
-  return <main className="sc-shell sc-popup">
-    <header><div><strong>ShieldCircle</strong><small>Inspect the active page</small></div></header>
-    <p className="sc-page">{supported ? origin : "Unsupported page"}</p>
-    <p role="status">{result?.note ?? (waiting ? "Use a safe link or enter the page address to start a new GET navigation. Capture expires in two minutes." : report ? "Response captured." : "Arm capture to observe the next navigation.")}</p>
-    {error && <p role="alert" className="sc-message">{error}</p>}
-    <div className="sc-actions">
-      <button className="sc-primary" disabled={!supported || busy || waiting} onClick={() => void start()}>Arm capture</button>
-      {waiting && <button className="sc-secondary" onClick={() => {
-        if (tab?.id !== undefined) void browser.runtime.sendMessage({ type: "CAPTURE_CANCEL", tabId: tab.id }).then(refresh).catch(() => setError("Could not cancel capture."));
-      }}>Cancel</button>}
-      {tab?.id !== undefined && <button className="sc-secondary" onClick={() => {
-        if (tab.id !== undefined) void browser.sidePanel.open({ tabId: tab.id }).catch(() => setError("Could not open the side panel."));
-      }}>Side panel</button>}
-    </div>
-    {report && <section className="sc-result"><ScoreBadge score={report.score} grade={report.grade} /><p>{report.passed}/{report.total} controls passed</p></section>}
-    <nav aria-label="Extension pages" className="sc-actions">
-      <a href={chrome.runtime.getURL("workspace.html")} target="_blank" rel="noreferrer">Workspace</a>
-      <a href={chrome.runtime.getURL("options.html")} target="_blank" rel="noreferrer">Settings</a>
+  return <main className="sc-popup sc-shell sc-scan-popup">
+    <header className="sc-product-header">
+      <span className="sc-brand-mark" aria-hidden="true" />
+      <div><strong>Shield<span>Circle</span></strong><small>by CollabCircle</small></div>
+      <a className="sc-icon-link" href="/options.html" target="_blank" rel="noreferrer" aria-label="Open settings">⚙</a>
+    </header>
+    <section className="sc-target" aria-label="Scan target">
+      <span aria-hidden="true">◎</span>
+      <div><strong>{target?.hostname ?? "No supported website"}</strong><small>
+        {report ? (report.capture.source === "quick-scan" ? "Website homepage · Quick Scan" : sourceLabel(report.capture.source))
+          : quick ? "Website homepage · Fresh request" : origin ? "Live Page Audit available" : "Open an HTTP or HTTPS website"}
+      </small></div>
+      {target && <span className={`sc-scheme ${target.protocol === "https:" ? "sc-secure" : ""}`}>{target.protocol === "https:" ? "HTTPS" : "HTTP"}</span>}
+    </section>
+    {intro && origin && !busy && !report && <aside className="sc-intro">
+      <p>Open a website you are authorized to assess, then select Scan Website. Chrome may ask for site access first.</p>
+      <button type="button" onClick={() => {
+        setIntro(false);
+        void browser.storage.local.set({ "scan-intro-dismissed": true }).catch(() => undefined);
+      }}>Dismiss</button>
+    </aside>}
+    {busy ? <section className="sc-scan-state" role="status"><span className="sc-progress" aria-hidden="true" />
+      <p>{note ?? "Preparing scan…"}</p><button className="sc-secondary" onClick={cancel}>Cancel</button>
+    </section> : <>
+      {note && <p className="sc-message" role="status">{note}</p>}
+      {report ? <>
+        <ScanScore report={report} />
+        <p className="sc-scan-time">Scanned {new Date(report.scannedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+        <button className="sc-primary sc-full-action" onClick={openReport}>View Full Report <span aria-hidden="true">→</span></button>
+        <div className="sc-scan-actions">
+          <button className="sc-secondary" disabled={!quick && !origin} onClick={() => start(quick ? "quick" : "live")}>Scan Again</button>
+          <button className="sc-secondary" disabled={!origin} onClick={() => start("live")}>Live Page Audit</button>
+        </div>
+      </> : <div className="sc-scan-start">
+        <p>{quick ? "Review this website’s security configuration." : origin ? "Inspect an explicitly selected page navigation." : "Switch to a regular website to start a scan."}</p>
+        {quick && <button className="sc-primary sc-full-action" onClick={() => start("quick")}>Scan Website</button>}
+        {origin && <button className="sc-secondary sc-full-action" onClick={() => start("live")}>Live Page Audit</button>}
+        {origin && <button className="sc-tertiary" onClick={openReport}>Open report panel</button>}
+      </div>}
+    </>}
+    {panelError && <p role="alert">{panelError}</p>}
+    <p className="sc-local">Analysis stays on this device</p>
+    <nav className="sc-scan-nav" aria-label="ShieldCircle">
+      <a href="/popup.html" aria-current="page"><span aria-hidden="true">◈</span>Scan</a>
+      <a href="/workspace.html#reports" target="_blank" rel="noreferrer"><span aria-hidden="true">◷</span>History</a>
+      <a href="/workspace.html" target="_blank" rel="noreferrer"><span aria-hidden="true">▦</span>Workspace</a>
+      <a href="/options.html" target="_blank" rel="noreferrer"><span aria-hidden="true">⚙</span>Settings</a>
     </nav>
   </main>;
 }

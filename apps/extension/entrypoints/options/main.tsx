@@ -3,9 +3,10 @@ import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
 import type { UserPreferences } from "@shieldcircle/contracts";
 import { getPreferences, resetPreferences, savePreferences } from "../../services/storage/settings";
-import { clearAllEntities, listEntities } from "../../services/storage/db";
+import { clearAllEntities, deleteReports, listEntities } from "../../services/storage/db";
 import "../../assets/extension.css";
 import "../../assets/workspace.css";
+import "../../assets/scan.css";
 
 function Options() {
   const [preferences, setPreferences] = useState<UserPreferences>();
@@ -34,8 +35,9 @@ function Options() {
     catch { setError("The requested setting could not be changed."); }
   }
   return <main className="sc-shell sc-workspace">
+    <header className="sc-product-header"><span className="sc-brand-mark" aria-hidden="true" /><div><strong>Shield<span>Circle</span></strong><small>by CollabCircle</small></div></header>
     <h1>ShieldCircle settings</h1>
-    <nav aria-label="Extension pages"><a href="workspace.html">Workspace</a></nav>
+    <nav className="sc-workspace-nav" aria-label="Extension pages"><a href="workspace.html">Workspace</a><a href="workspace.html#reports">History</a></nav>
     {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     {preferences ? <section className="sc-card">
       <h2>Privacy and history</h2>
@@ -49,6 +51,12 @@ function Options() {
       <div className="sc-actions">
         <button className="sc-primary" onClick={() => void act(() => savePreferences(preferences), "Preferences saved.")}>Save settings</button>
         <button className="sc-secondary" onClick={() => void act(resetPreferences, "Defaults restored.")}>Reset settings</button>
+        <button className="sc-secondary" disabled={!historySize} onClick={() => {
+          if (confirm("Clear saved reports without baseline references?")) void act(async () => {
+            const reports = await listEntities("reports");
+            await deleteReports(reports.map(report => report.id));
+          }, "History cleared. Reports referenced by baselines were kept.");
+        }}>Clear history</button>
         <button className="sc-secondary" onClick={() => {
           if (confirm("Delete all reports, projects, baselines, comparisons and preferences?")) void act(clearAllEntities, "Local data cleared.");
         }}>Delete local data</button>
@@ -61,8 +69,17 @@ function Options() {
         }, "Site access removed.")}>Revoke</button>
       </li>)}</ul> : <p>No optional site access is granted.</p>}
     </section>
-    <p>ShieldCircle {chrome.runtime.getManifest().version} by CollabCircle. <a href="https://shieldcircle.vercel.app/methodology" target="_blank" rel="noreferrer">Methodology</a>{" · "}
-      <a href="https://shieldcircle.vercel.app/privacy" target="_blank" rel="noreferrer">Privacy and support</a></p>
+    <section className="sc-card"><h2>About ShieldCircle</h2>
+      <p>Version {chrome.runtime.getManifest().version} · Methodology 2.2</p>
+      <p>Quick Scan requests the selected public homepage. Live Page Audit observes a navigation you initiate. Saved reports stay in this Chrome profile.</p>
+      <nav className="sc-workspace-nav" aria-label="Product information">
+        <a href="https://shieldcircle.vercel.app/" target="_blank" rel="noreferrer">Website</a>
+        <a href="https://shieldcircle.vercel.app/methodology" target="_blank" rel="noreferrer">Methodology</a>
+        <a href="https://shieldcircle.vercel.app/privacy" target="_blank" rel="noreferrer">Privacy</a>
+        <a href="https://shieldcircle.vercel.app/terms" target="_blank" rel="noreferrer">Responsible use</a>
+        <a href="https://github.com/CollabCircle-Official/ShieldCircle" target="_blank" rel="noreferrer">Source code</a>
+      </nav>
+    </section>
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<Options />);

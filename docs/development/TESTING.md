@@ -18,12 +18,12 @@ The extension suite loads the unpacked production build. The capture fixture use
 For a headed acceptance run, load `apps/extension/.output/chrome-mv3` in Chrome using Developer mode. On controlled authorized pages verify the following.
 
 1. Open the toolbar popup and deny site access. Confirm a clear denial and that no reload occurs.
-2. Grant only the fixture origin, arm capture, then navigate using a GET. Validate headers, status and the docked side panel. Repeat with a cached/304 response and with unsupported browser pages.
+2. Grant only the fixture origin and check Quick Scan completes without navigation. Start Live Page Audit, then navigate using a GET. Validate headers, status and the docked side panel. Repeat with a cached/304 response and with unsupported browser pages.
 3. Test same-origin redirects and an ungranted cross-origin redirect. Verify incomplete coverage and absence of a definitive grade when the headers are unavailable.
 4. Switch between two armed tabs, close one, interrupt the other, and restart the extension service worker mid-session. Check isolation and bounded session expiry.
 5. Inspect DOM, save, compare an approved baseline against changed headers, and verify assignment, retention, privacy preview, and cleanup.
 6. Revoke site access in Settings and confirm an existing capture cannot be used after revocation.
 
-Set `SHIELDCIRCLE_STORE_SCREENSHOT=true` for the extension browser suite to capture the actual workspace into `apps/extension/.output/store-workspace-1280x800.png`. Native browser controls are outside that screenshot.
+In PowerShell set `$env:SHIELDCIRCLE_STORE_SCREENSHOT='true'` before running the extension browser suite. The built workspace produces `apps/extension/.output/store-workspace-1280x800.png` and the built popup produces `apps/extension/.output/store-popup.png`. Both images use synthetic reports. Native browser controls are outside the screenshots.
 
 [Playwright extension testing](https://playwright.dev/docs/chrome-extensions)

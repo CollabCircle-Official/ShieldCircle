@@ -6,8 +6,10 @@ import { clearAllEntities, deleteEntity, deleteReports, listEntities, putEntity,
 import { importReportFile } from "../../services/import/report";
 import { safeOrigin } from "../../services/privacy";
 import { ReportTools } from "../sidepanel/report-tools";
+import { comparableCapture, sourceLabel } from "../../services/scan/source";
 import "../../assets/extension.css";
 import "../../assets/workspace.css";
+import "../../assets/scan.css";
 
 const kinds: EnvironmentKind[] = ["local", "development", "testing", "uat", "staging", "production", "custom"];
 const stamp = () => new Date().toISOString();
@@ -24,6 +26,7 @@ function Workspace() {
   const [reportId, setReport] = useState("");
   const [search, setSearch] = useState("");
   const [grade, setGrade] = useState("");
+  const [source, setSource] = useState("");
   const [oldest, setOldest] = useState(false);
   const [selectedReports, setSelectedReports] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
@@ -115,10 +118,7 @@ function Workspace() {
     const selected = baselines.find(item => item.id === field(data, "baseline"));
     const previous = reports.find(item => item.id === (selected?.reportId ?? field(data, "previous")));
     if (!previous || previous.id === report.id) throw new Error("Choose two different reports.");
-    if (previous.capture.source !== report.capture.source ||
-      Math.floor(previous.statusCode / 100) !== Math.floor(report.statusCode / 100) ||
-      previous.routeLabel !== report.routeLabel ||
-      (!previous.routeLabel && previous.finalUrl !== report.finalUrl)) throw new Error("Reports have different capture sources, response types or route identities.");
+    if (!comparableCapture(previous, report)) throw new Error("These reports have different scan sources, coverage, response types or route identities.");
     const result = compareReports(previous, report);
     const timestamp = stamp();
     for (const finding of result.findings) {
@@ -164,17 +164,25 @@ function Workspace() {
   }
 
   const visible = reports.filter(item => (!projectId || !item.projectId || item.projectId === projectId) &&
-    (!grade || item.grade === grade) && reportTitle(item).concat(item.routeLabel ?? "").toLowerCase().includes(search.toLowerCase()))
+    (!grade || item.grade === grade) && (!source || sourceLabel(item.capture.source) === source) &&
+    reportTitle(item).concat(item.routeLabel ?? "").toLowerCase().includes(search.toLowerCase()))
     .sort((a, b) => (oldest ? 1 : -1) * a.scannedAt.localeCompare(b.scannedAt));
 
   return <main className="sc-shell sc-workspace">
-    <header><div><strong>ShieldCircle</strong><small>Local workspace</small></div></header>
-    <nav className="sc-actions" aria-label="Workspace"><a href="#reports">Reports</a><a href="#projects">Projects</a><a href="#baselines">Baselines</a><a href="#policies">Policies</a><a href="options.html">Settings</a></nav>
+    <header className="sc-product-header"><span className="sc-brand-mark" aria-hidden="true" /><div><strong>Shield<span>Circle</span></strong><small>Local workspace</small></div></header>
+    <nav className="sc-workspace-nav" aria-label="Workspace"><a href="#reports">Reports</a><a href="#projects">Projects</a><a href="#baselines">Baselines</a><a href="#comparisons">Comparisons</a><a href="#policies">Policies</a><a href="options.html">Settings</a></nav>
+    <dl className="sc-workspace-metrics">
+      <div><dt>Saved reports</dt><dd>{reports.length}</dd></div>
+      <div><dt>Projects</dt><dd>{projects.length}</dd></div>
+      <div><dt>Approved baselines</dt><dd>{baselines.filter(item => !item.status || item.status === "approved").length}</dd></div>
+      <div><dt>Observed regressions</dt><dd>{comparisons.filter(item => item.classification === "confirmed-regression").length}</dd></div>
+    </dl>
     {busy && <p role="status">Working…</p>}{notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
     <section id="reports">
       <h1>Saved reports</h1>
       <label>Search <input value={search} onChange={event => setSearch(event.target.value)} /></label>
       <label>Grade <select value={grade} onChange={event => setGrade(event.target.value)}><option value="">Any grade</option>{["A+", "A", "B", "C", "D", "F"].map(item => <option key={item}>{item}</option>)}</select></label>
+      <label>Scan source <select value={source} onChange={event => setSource(event.target.value)}><option value="">Any source</option>{["Quick Scan", "Live Page Audit", "Web scan", "Imported"].map(item => <option key={item}>{item}</option>)}</select></label>
       <label><input type="checkbox" checked={oldest} onChange={event => setOldest(event.target.checked)} /> Oldest first</label>
       <label className="sc-label">Import JSON report <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
         const file = event.target.files?.[0];
@@ -187,7 +195,7 @@ function Workspace() {
       </div>
       <div className="sc-table">{visible.map(item => <article key={item.id}><label><input type="checkbox" checked={selectedReports.includes(item.id)}
         onChange={event => setSelectedReports(items => event.target.checked ? [...items, item.id] : items.filter(id => id !== item.id))} />
-        {" "}{reportTitle(item)}<small>{item.routeLabel ?? item.capture.source}</small></label>
+        {" "}{reportTitle(item)}<small>{sourceLabel(item.capture.source)}{item.routeLabel ? ` · ${item.routeLabel}` : ""}</small></label>
         <button onClick={() => setReport(item.id)}>View</button><button disabled={busy} onClick={() => void run(() => deleteReport(item))}>Delete</button></article>)}</div>
       {!visible.length && <p>No reports match the current filters.</p>}
       {report && <article className="sc-card">
@@ -258,6 +266,7 @@ function Workspace() {
         <label>Or use another report <select name="previous"><option value="">Choose prior report</option>{reports.filter(item => item.id !== report.id).map(item => <option key={item.id} value={item.id}>{reportTitle(item)}</option>)}</select></label>
         <button disabled={busy}>Compare</button>
       </form>}
+      <h3 id="comparisons">Saved comparisons</h3>
       {comparisons.filter(item => !projectId || item.projectId === projectId).map(item => <details className="sc-card" key={item.id}>
         <summary>{item.classification} · Score delta {item.scoreDelta ?? "inconclusive"}</summary>
         {item.findings.map(finding => <article key={finding.id}><strong>{finding.title} · {finding.classification}</strong><p>{finding.evidence}</p>

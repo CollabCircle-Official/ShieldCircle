@@ -1,5 +1,7 @@
 # ShieldCircle v0.2.0 completion checklist
 
+This checklist records the earlier monorepo milestone. See the [scan experience handoff](SCAN_EXPERIENCE_HANDOFF.md) for the latest Quick Scan, browser and migration verification.
+
 Starting branch `feature/shieldcircle-monorepo-extension`, commit `555f538c5ed35247c33dc52c648ebd53137c1c9c`, clean working tree. Node 22.14.0 and npm 10.9.2. Before the clean install the checkout lacked WXT, Chrome types and workspace links.
 
 | Scope | Status | Evidence and remaining work |

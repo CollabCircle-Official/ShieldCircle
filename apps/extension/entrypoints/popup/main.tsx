@@ -2,28 +2,77 @@ import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
 import { useEffect, useState } from "react";
 import type { ExtensionReport } from "@shieldcircle/contracts";
-import { BRAND } from "@shieldcircle/brand";
-import { ScoreBadge, StatusBadge } from "@shieldcircle/ui";
+import { ScoreBadge } from "@shieldcircle/ui";
+import { safeOrigin } from "../../services/privacy";
 import "../../assets/extension.css";
+import "../../assets/workspace.css";
 
-export default function Popup() {
+type Status = { state: string; report?: ExtensionReport; note?: string };
+
+function Popup() {
   const [tab, setTab] = useState<chrome.tabs.Tab>();
-  const [report, setReport] = useState<ExtensionReport>();
+  const [result, setResult] = useState<Status>();
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  useEffect(() => { void browser.tabs.query({ active: true, currentWindow: true }).then(([current]) => { setTab(current); if (current?.id) void browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: current.id }).then((result) => setReport(result?.session?.report)); }); }, []);
-  async function startCapture() {
-    if (!tab?.id || !tab.url || !/^https?:/i.test(tab.url)) { setMessage("This page cannot be inspected by the extension."); return; }
-    setBusy(true); setMessage("");
-    const origin = new URL(tab.url).origin + "/*";
-    if (!(await browser.permissions.contains({ origins: [origin] })) && !(await browser.permissions.request({ origins: [origin] }))) { setBusy(false); setMessage("Host permission was not granted."); return; }
-    await browser.runtime.sendMessage({ type: "CAPTURE_START", tabId: tab.id, url: tab.url });
-    setMessage("Capture armed. Reloading this page is required to observe its response headers.");
-    await browser.tabs.reload(tab.id);
-    setBusy(false);
+  const [error, setError] = useState("");
+  const origin = safeOrigin(tab?.url ?? "");
+  const supported = origin !== "https://redacted.invalid";
+
+  async function refresh() {
+    const [current] = await browser.tabs.query({ active: true, currentWindow: true });
+    setTab(current);
+    const response = current?.id === undefined ? undefined : await browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: current.id });
+    setResult(response?.session);
   }
-  async function refresh() { if (!tab?.id) return; const result = await browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: tab.id }); setReport(result?.session?.report); }
-  async function openSidePanel() { if (tab?.id) await browser.runtime.sendMessage({ type: "OPEN_SIDE_PANEL", tabId: tab.id }); }
-  return <main className="sc-shell sc-popup"><header><span className="sc-mark">◈</span><div><strong>{BRAND.name}</strong><small>{BRAND.tagline}</small></div></header><p className="sc-page">{tab?.title ?? "Active page"}</p><code>{tab?.url ?? "No eligible page"}</code>{message && <p className="sc-message" role="status">{message}</p>}<button className="sc-primary" disabled={busy} onClick={() => void startCapture()}>{busy ? "Preparing…" : "Capture active page"}</button><button className="sc-secondary" onClick={() => void refresh()}>Refresh result</button>{report && <section className="sc-result"><ScoreBadge score={report.score} grade={report.grade}/><p><strong>{report.passed}/{report.total}</strong> scored controls fully passed.</p><StatusBadge tone={report.capture.coverage === "complete" ? "good" : "warn"}>{report.capture.coverage} capture</StatusBadge><button className="sc-secondary" onClick={() => void openSidePanel()}>Open detailed side panel</button></section>}<footer>Local browser inspection · no target data is sent to ShieldCircle</footer></main>;
+
+  useEffect(() => {
+    const update = () => { void refresh().catch(() => setError("Capture status is unavailable.")); };
+    const changed = (message: { type?: string }) => { if (message.type === "CAPTURE_CHANGED") update(); };
+    update();
+    browser.runtime.onMessage.addListener(changed);
+    browser.tabs.onActivated.addListener(update);
+    return () => {
+      browser.runtime.onMessage.removeListener(changed);
+      browser.tabs.onActivated.removeListener(update);
+    };
+  }, []);
+
+  async function start() {
+    if (tab?.id === undefined || !supported) return;
+    const url = new URL(origin);
+    const origins = [`${url.protocol}//${url.hostname}/*`];
+    setBusy(true);
+    setError("");
+    try {
+      // Request access directly from the click handler.
+      if (!await browser.permissions.request({ origins })) throw new Error("Site access was denied.");
+      const response = await browser.runtime.sendMessage({ type: "CAPTURE_START", tabId: tab.id });
+      if (!response?.ok) throw new Error(response?.error ?? "Capture could not start.");
+      await refresh();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Capture could not start."); }
+    finally { setBusy(false); }
+  }
+
+  const report = result?.report;
+  const waiting = result?.state === "armed" || result?.state === "capturing";
+  return <main className="sc-shell sc-popup">
+    <header><div><strong>ShieldCircle</strong><small>Inspect the active page</small></div></header>
+    <p className="sc-page">{supported ? origin : "Unsupported page"}</p>
+    <p role="status">{result?.note ?? (waiting ? "Use a safe link or enter the page address to start a new GET navigation. Capture expires in two minutes." : report ? "Response captured." : "Arm capture to observe the next navigation.")}</p>
+    {error && <p role="alert" className="sc-message">{error}</p>}
+    <div className="sc-actions">
+      <button className="sc-primary" disabled={!supported || busy || waiting} onClick={() => void start()}>Arm capture</button>
+      {waiting && <button className="sc-secondary" onClick={() => {
+        if (tab?.id !== undefined) void browser.runtime.sendMessage({ type: "CAPTURE_CANCEL", tabId: tab.id }).then(refresh).catch(() => setError("Could not cancel capture."));
+      }}>Cancel</button>}
+      {tab?.id !== undefined && <button className="sc-secondary" onClick={() => {
+        if (tab.id !== undefined) void browser.sidePanel.open({ tabId: tab.id }).catch(() => setError("Could not open the side panel."));
+      }}>Side panel</button>}
+    </div>
+    {report && <section className="sc-result"><ScoreBadge score={report.score} grade={report.grade} /><p>{report.passed}/{report.total} controls passed</p></section>}
+    <nav aria-label="Extension pages" className="sc-actions">
+      <a href={chrome.runtime.getURL("workspace.html")} target="_blank" rel="noreferrer">Workspace</a>
+      <a href={chrome.runtime.getURL("options.html")} target="_blank" rel="noreferrer">Settings</a>
+    </nav>
+  </main>;
 }
 createRoot(document.getElementById("root")!).render(<Popup />);

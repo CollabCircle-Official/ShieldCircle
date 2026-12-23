@@ -1,59 +1,38 @@
-# ShieldCircle implementation report
+# ShieldCircle v0.2.0 implementation report
 
-## Executive summary
+**Release verdict: Not ready.** The local builds and exercised automated workflows pass. Native Chrome interaction, Preview with live Redis, and the unverified feature and migration cases in the [completion checklist](FINAL_COMPLETION_CHECKLIST.md) remain open.
 
-ShieldCircle is now an npm-workspaces monorepo containing the existing Next.js website, a shared browser-compatible scanner core, and a genuine local-first WXT Manifest V3 Chrome extension. The website remains the server-side scanner; the extension captures authorized browser responses locally and evaluates them with the same methodology.
+## Baseline and decisions
 
-## Architecture and repository structure
+Work started on `feature/shieldcircle-monorepo-extension` at `555f538c5ed35247c33dc52c648ebd53137c1c9c` with a clean tree. Node was 22.14.0 and npm 10.9.2. Earlier local checks had passed 26 core and 17 web tests, while extension tooling and workspace package links were absent. The root `npm ci` repaired that installation. An updated audit reported five high findings along the WXT build-time parser chain. Scoped overrides use htmlparser2 12.0.0 and domutils 4.1.2. The tidy lockfile installs reproducibly and passes the high gate, with one low esbuild advisory and one moderate semver advisory.
 
-```text
-apps/web/                 Next.js website, API, Node transport, Vercel config
-apps/extension/           WXT MV3 popup, side panel, options, workspace, worker
-packages/scanner-core/    CSP, rules, score, audit, observations, comparisons
-packages/contracts/       Capture/report/project/baseline contracts
-packages/ui/              Shared React status and score primitives
-packages/brand/           Shared identity constants
-docs/                     Architecture, development, security, release plans
-```
+Changes are local and uncommitted on the development branch. Website transport, public APIs, rate-limiting configuration and methodology 2.2 remain in their existing architecture. Production Vercel, environment settings and Chrome Web Store were untouched.
 
-## Website migration
+## Implemented
 
-The website was moved without duplicating it. Routes, API contracts, methodology 2.2 scoring, SSRF protections, TLS inspection, rate limits, security headers, privacy pages, assets, and deployment configuration remain under `apps/web`.
+- Capture arms an authorized tab and awaits a user-directed GET. It tracks request, redirects and committed main-frame document, rejects unusable response coverage, avoids automatic reload, clears stale reports, and supports cancellation and site-access revocation.
+- Only sanitized semantic information crosses into persisted capture/report data. Origins replace full URLs. DOM inspection is document-bound and bounded to 25,000 elements. DOM findings are integrated in the saved audit with coverage separate from the score.
+- IndexedDB v2 migrates earlier reports, bounds history, preserves baseline references and atomically removes evicted reports and their comparisons.
+- Workspace supports searchable report history, assignments, project and environment editing, baseline drafts and approvals, revision records, comparison evidence, scoped accepted differences and policy expectations.
+- Report import reconstructs known scored controls from bounded JSON. Exports include private identity settings, preview, JSON, plain text, Markdown, printable HTML and comparison JSON.
+- CI validates both builds and apps, audits dependencies, runs browser checks and validates and retains the distribution ZIP.
 
-## Extension features
+## Checks executed
 
-Implemented: explicit capture sessions, optional origin permission request, top-level response-header capture, redirect tracking, local core analysis, aggregate DOM inspection, CSP-aware scoring, sanitized IndexedDB reports, history deletion, projects, baseline creation, report comparison, settings, JSON/Markdown exports, popup, side panel, and workspace.
+| Command | Observed result |
+| --- | --- |
+| `npm ci` | Passed with the updated root lockfile. |
+| `npm run check` | Lint, workspace typechecking, 27 core, 17 web, 6 extension unit tests, web production build and extension production build. |
+| `npm run test:e2e:web` | 8 passed on desktop and mobile, including Axe. |
+| `npm run test:e2e:extension` | 2 Chromium flows cover production extension pages and controlled real response/DOM capture. The capture test grants loopback access in a separate fixture manifest. |
+| `npm audit --audit-level=high` | Exit 0. Two lower severity advisories documented above. |
+| `npm run zip:extension`, `npm run verify:extension` | 20 archive files validated against the unpacked build. |
+| Local production-mode website smoke | Homepage, FAQ, methodology, privacy, terms, robots, sitemap, 404, nonce CSP, invalid request response and an authorized `/api/scan` passed. The smoke used in-memory quota. |
 
-## Security and privacy
+## Run and package
 
-The extension never sends captured observations to the public API. Cookie values and CSP nonce values are redacted before report retention. Message payloads are type-checked. Service-worker listeners are registered synchronously. No production deployment or Chrome Web Store publication occurred.
+From the repository root use `npm ci`, `npm run dev:web` and `npm run dev:extension`. For the extension production build run `npm run build:extension`, open `chrome://extensions`, enable Developer mode and Load unpacked from `apps/extension/.output/chrome-mv3`. The ZIP is `apps/extension/.output/shieldcircleextension-0.2.0-chrome.zip`. See [Vercel](deployment/VERCEL_MIGRATION.md), [rollback](deployment/ROLLBACK_PLAN.md), [Store checklist](chrome-web-store/PUBLISHING_CHECKLIST.md) and [privacy](security/PRIVACY_MODEL.md).
 
-## Testing and builds
+## Limits and remaining verification
 
-Verified: lint; all workspace typechecks; scanner-core 26 tests; web 17 tests; extension 2 tests; web production build; extension production build; web Playwright 8 tests across Chromium and mobile; extension ZIP root validation. `npm audit --audit-level=high` passes with no high/critical findings; two low/moderate development-tool advisories remain in transitive `esbuild`/`semver` and are documented rather than force-upgraded.
-
-## Development commands
-
-```bash
-npm install
-npm run dev:web
-npm run dev:extension
-npm run check
-npm run zip:extension
-```
-
-## Deployment and publication
-
-Vercel cutover requires an approved Root Directory change to `apps/web`; see `docs/deployment/VERCEL_MIGRATION.md` and `ROLLBACK_PLAN.md`. Extension publication requires manual review and upload; see `docs/chrome-web-store/`.
-
-## Known limitations
-
-- Browser webRequest capture does not provide the web app's server-side TLS certificate metadata.
-- Response capture is limited to observable top-level navigations and browser permissions.
-- DOM inspection returns aggregate signals, not complete HTML or runtime behavior.
-- Chrome toolbar/side-panel E2E still requires a real Chrome automation session and controlled fixture pages.
-- Custom policy expectation storage/UI is represented in the shared engine but needs a richer project editor before store release.
-
-## Acceptance status
-
-The monorepo, shared core, website migration, extension foundation, browser-native capture, local reports, projects, baselines, comparison, exports, CI preparation, and documentation are implemented. Production cutover, Chrome publication, and browser-native E2E remain intentionally manual and unperformed.
+Native toolbar/permission prompts and docked side panel interactions have a manual acceptance path. The automated suite does not exhaust SPA, BFCache, worker suspension, cross-origin permission or storage migration races. The public website production configuration and live Upstash Preview were not tested by the local smoke. CSP scoring continues to use the prior v2.2 semantics. Import preserves scored assessments but not full supplemental narrative. Policy definition import/export and expanded comparison-context and revision verification remain open.

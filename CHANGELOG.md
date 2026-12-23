@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Capture waits for a user-directed GET navigation and binds optional DOM inspection to the observed main document.
+- Local reports and exports use origin-only target identifiers. Older local data is migrated to the updated format.
+- Added local project and environment editing, baseline revisions and approval, report retention, comparisons, expectation editing, and bounded JSON import.
+- Added Chromium extension tests and ZIP validation in CI.
+
 - Migrated the website into an npm-workspaces monorepo under `apps/web`.
 - Added `@shieldcircle/scanner-core`, shared contracts, brand, and UI packages.
 - Added a local-first WXT Manifest V3 extension with explicit browser capture, IndexedDB reports, baselines, comparisons, and sanitized exports.

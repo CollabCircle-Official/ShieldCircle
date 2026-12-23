@@ -7,7 +7,7 @@ export default defineConfig({
     name: "ShieldCircle - Web Security Auditor",
     description: "Know what protects your website. Inspect authorized browser responses locally.",
     version: "0.2.0",
-    permissions: ["activeTab", "scripting", "storage", "sidePanel", "webRequest"],
+    permissions: ["activeTab", "scripting", "storage", "sidePanel", "webRequest", "webNavigation"],
     optional_host_permissions: ["http://*/*", "https://*/*"],
     action: { default_title: "Open ShieldCircle" },
     side_panel: { default_path: "sidepanel.html" },

@@ -1,28 +1,29 @@
 # Testing
 
-Supported runtime: Node.js 22.12 or newer.
+Use Node 22.12 or newer. Run the following at the workspace root.
 
-Commands:
-
-```bash
-npm run lint
-npm run typecheck
-npm run test:core
-npm run test:web
-npm run test:extension
-npm run build:web
-npm run build:extension
+```sh
+npm ci
 npm run check
+npx playwright install chromium
+npm run test:e2e:web
+npm run test:e2e:extension
+npm audit --audit-level=high
+npm run zip:extension
+npm run verify:extension
 ```
 
-Verified on 2026-12-22 in this workspace:
+The extension suite loads the unpacked production build. The capture fixture uses a separate test-only manifest with explicit loopback access. It exercises real Chrome response events, navigation correlation, redirect tracking, document-bound DOM collection, sanitization, local saving and tab closure. The production build is used separately for import, private export preview, Axe and data management. Neither flow exercises Chrome's native optional permission dialog or native toolbar execution.
 
-- lint: passed.
-- typecheck: passed for web, extension, and scanner-core.
-- scanner-core: 5 files, 26 tests passed.
-- web: 3 files, 17 tests passed.
-- extension: 1 file, 2 tests passed.
-- web production build: passed.
-- extension production build: passed.
-- Chrome toolbar/side-panel browser automation: not run; a Chrome desktop session and a controlled fixture page are still required.
-- Web Playwright suite: not rerun after migration in this environment.
+For a headed acceptance run, load `apps/extension/.output/chrome-mv3` in Chrome using Developer mode. On controlled authorized pages verify the following.
+
+1. Open the toolbar popup and deny site access. Confirm a clear denial and that no reload occurs.
+2. Grant only the fixture origin, arm capture, then navigate using a GET. Validate headers, status and the docked side panel. Repeat with a cached/304 response and with unsupported browser pages.
+3. Test same-origin redirects and an ungranted cross-origin redirect. Verify incomplete coverage and absence of a definitive grade when the headers are unavailable.
+4. Switch between two armed tabs, close one, interrupt the other, and restart the extension service worker mid-session. Check isolation and bounded session expiry.
+5. Inspect DOM, save, compare an approved baseline against changed headers, and verify assignment, retention, privacy preview, and cleanup.
+6. Revoke site access in Settings and confirm an existing capture cannot be used after revocation.
+
+Set `SHIELDCIRCLE_STORE_SCREENSHOT=true` for the extension browser suite to capture the actual workspace into `apps/extension/.output/store-workspace-1280x800.png`. Native browser controls are outside that screenshot.
+
+[Playwright extension testing](https://playwright.dev/docs/chrome-extensions)

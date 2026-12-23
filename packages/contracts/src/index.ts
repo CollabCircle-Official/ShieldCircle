@@ -1,9 +1,9 @@
-import type { ComparisonResult, ScanResult } from "@shieldcircle/scanner-core";
+import type { ComparisonResult, PolicyExpectation, ScanResult } from "@shieldcircle/scanner-core";
 export * from "@shieldcircle/scanner-core";
 
 export type CaptureSource = "server-response" | "browser-response" | "imported";
 export type CaptureCoverage = "complete" | "partial" | "inconclusive" | "not-captured";
-export type EnvironmentKind = "local" | "development" | "uat" | "staging" | "production" | "custom";
+export type EnvironmentKind = "local" | "development" | "testing" | "uat" | "staging" | "production" | "custom";
 
 export interface CaptureContext {
   source: CaptureSource;
@@ -22,6 +22,15 @@ export interface ExtensionReport extends ScanResult {
   projectId?: string;
   environmentId?: string;
   routeLabel?: string;
+  release?: string;
+  coverage?: {
+    response: "observed";
+    redirects: "observed" | "partial";
+    cookies: "observed" | "unavailable";
+    dom: "observed" | "partial" | "not-inspected";
+    runtimeCsp: "not-inspected";
+    tls: "unavailable";
+  };
 }
 
 export interface Project {
@@ -31,6 +40,23 @@ export interface Project {
   origins: string[];
   createdAt: string;
   updatedAt: string;
+  policies?: ProjectPolicy[];
+  acceptedDifferences?: AcceptedDifference[];
+}
+
+export interface ProjectPolicy extends PolicyExpectation {
+  environmentId?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AcceptedDifference {
+  ruleId: string;
+  environmentId: string;
+  routeLabel: string;
+  reason: string;
+  createdAt: string;
+  expiresAt?: string;
 }
 
 export interface Environment {
@@ -39,6 +65,10 @@ export interface Environment {
   name: string;
   kind: EnvironmentKind;
   routeLabel: string;
+  origin?: string;
+  description?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface Baseline {
@@ -49,6 +79,12 @@ export interface Baseline {
   description: string;
   createdAt: string;
   revision: number;
+  familyId?: string;
+  name?: string;
+  routeLabel?: string;
+  status?: "draft" | "approved" | "archived";
+  approvedAt?: string;
+  revisionReason?: string;
 }
 
 export interface StoredComparison extends ComparisonResult {
@@ -56,6 +92,8 @@ export interface StoredComparison extends ComparisonResult {
   baselineReportId: string;
   currentReportId: string;
   createdAt: string;
+  projectId?: string;
+  environmentId?: string;
 }
 
 

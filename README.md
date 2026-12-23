@@ -14,6 +14,10 @@ npm run zip:extension
 
 See [docs/architecture/MONOREPO_ARCHITECTURE.md](docs/architecture/MONOREPO_ARCHITECTURE.md), [docs/development/EXTENSION_DEVELOPMENT.md](docs/development/EXTENSION_DEVELOPMENT.md), and [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) for the full architecture and release status.
 
+The Chrome extension starts with an explicit capture action. Grant the selected site access, then make a normal GET navigation. Open the side panel to inspect the response and optional DOM findings. Use Workspace for local history, assignments, baselines, comparisons, and project expectations. Settings controls retention, export identity, and site access.
+
+Run `npm ci`, `npm run check`, `npm run test:e2e:web`, and `npm run test:e2e:extension` from the root. Run `npm run zip:extension` followed by `npm run verify:extension` to check the distribution artifact. See [Vercel migration](docs/deployment/VERCEL_MIGRATION.md) and [Chrome Web Store preparation](docs/chrome-web-store/PUBLISHING_CHECKLIST.md) for manual release validation.
+
 [ShieldCircle](https://shieldcircle.vercel.app) is a lightweight, browser-based HTTP Security Header & Threat Scanner built by **CollabCircle**. It inspects a public website's response, evaluates important browser security controls, and presents a 0-100 score, an A+ through F grade, evidence, and remediation guidance.
 
 **Live application:** [https://shieldcircle.vercel.app](https://shieldcircle.vercel.app)

@@ -1,19 +1,83 @@
 import { createRoot } from "react-dom/client";
 import { browser } from "wxt/browser";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ExtensionReport } from "@shieldcircle/contracts";
-import { BRAND } from "@shieldcircle/brand";
-import { ScoreBadge, StatusBadge } from "@shieldcircle/ui";
-import { reportMarkdown, sanitizeReport } from "../../services/export/report";
+import { ScoreBadge } from "@shieldcircle/ui";
+import { ReportTools } from "./report-tools";
 import "../../assets/extension.css";
+import "../../assets/workspace.css";
 
-export default function SidePanel() {
-  const [report, setReport] = useState<ExtensionReport>(); const [tab, setTab] = useState<chrome.tabs.Tab>(); const [saved, setSaved] = useState(false);
-  async function refresh() { const [current] = await browser.tabs.query({ active: true, currentWindow: true }); setTab(current); if (current?.id) { const result = await browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: current.id }); setReport(result?.session?.report); } }
-  useEffect(() => { const start = window.setTimeout(() => void refresh(), 0); const timer = window.setInterval(() => void refresh(), 1000); return () => { window.clearTimeout(start); window.clearInterval(timer); }; }, []);
-  async function inspectDom() { if (!tab?.id || !report) return; const result = await browser.runtime.sendMessage({ type: "CAPTURE_DOM", tabId: tab.id, reportId: report.id }); if (result?.report) setReport(result.report); }
-  async function save() { if (!tab?.id || !report) return; const result = await browser.runtime.sendMessage({ type: "SAVE_REPORT", tabId: tab.id, reportId: report.id }); setSaved(Boolean(result?.ok)); }
-  function download(format: "json" | "markdown") { if (!report) return; const body = format === "json" ? JSON.stringify(sanitizeReport(report), null, 2) : reportMarkdown(report); const blob = new Blob([body], { type: format === "json" ? "application/json" : "text/markdown" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `shieldcircle-report.${format === "json" ? "json" : "md"}`; link.click(); URL.revokeObjectURL(link.href); }
-  return <main className="sc-shell sc-panel"><header><span className="sc-mark">◈</span><div><strong>{BRAND.name}</strong><small>Browser-native workspace</small></div></header>{!report ? <section className="sc-empty"><h1>Ready to inspect</h1><p>Open the toolbar popup to arm a user-initiated capture. ShieldCircle only observes the selected navigation.</p></section> : <><section className="sc-overview"><ScoreBadge score={report.score} grade={report.grade}/><div><h1>{new URL(report.finalUrl).hostname}</h1><p>HTTP {report.statusCode} · {report.passed}/{report.total} controls passed</p><StatusBadge tone={report.capture.coverage === "complete" ? "good" : "warn"}>{report.capture.coverage} capture</StatusBadge></div></section><div className="sc-actions"><button className="sc-primary" onClick={() => void inspectDom()}>Inspect safe DOM signals</button><button className="sc-secondary" onClick={() => void save()}>{saved ? "Saved locally" : "Save report"}</button><button className="sc-secondary" onClick={() => download("json")}>JSON</button><button className="sc-secondary" onClick={() => download("markdown")}>Markdown</button></div><section><h2>Header analysis</h2>{report.findings.map((finding) => <details className="sc-finding" key={finding.id}><summary><span>{finding.status === "pass" ? "✓" : "!"}</span><strong>{finding.title}</strong><StatusBadge tone={finding.status === "pass" ? "good" : "warn"}>{finding.status} · {finding.earned}/{finding.weight}</StatusBadge></summary><p>{finding.summary}</p><small>{finding.evidence.join(" ")}</small><p><strong>Recommendation:</strong> {finding.recommendation}</p></details>)}</section><section><h2>Supplemental observations</h2>{report.observations.map((observation) => <article className="sc-observation" key={observation.id}><strong>{observation.title}</strong><StatusBadge tone={observation.status === "configured" ? "good" : "warn"}>{observation.status}</StatusBadge><p>{observation.summary}</p></article>)}</section><p className="sc-disclaimer">This report describes observed response and browser signals. It does not prove that a site is secure, confirm exploitability, or certify compliance.</p></>}</main>;
+function SidePanel() {
+  const [report, setReport] = useState<ExtensionReport>();
+  const [tabId, setTabId] = useState<number>();
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const generation = useRef(0);
+
+  useEffect(() => {
+    let mounted = true;
+    const update = () => {
+      const request = ++generation.current;
+      void (async () => {
+        const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+        const reply = tab?.id === undefined ? undefined : await browser.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: tab.id });
+        if (!mounted || request !== generation.current) return;
+        setTabId(tab?.id);
+        setReport(reply?.session?.report);
+        setNotice(reply?.session?.note ?? "");
+      })().catch(() => setError("Capture status is unavailable."));
+    };
+    const changed = (message: {type?: string}) => { if (message.type === "CAPTURE_CHANGED") update(); };
+    update();
+    browser.tabs.onActivated.addListener(update);
+    browser.runtime.onMessage.addListener(changed);
+    return () => {
+      mounted = false;
+      browser.tabs.onActivated.removeListener(update);
+      browser.runtime.onMessage.removeListener(changed);
+    };
+  }, []);
+
+  async function act(type: "CAPTURE_DOM" | "SAVE_REPORT") {
+    if (tabId === undefined || !report) return;
+    const request = generation.current;
+    setError("");
+    try {
+      const reply = await browser.runtime.sendMessage({ type, tabId, reportId: report.id });
+      if (request !== generation.current) return;
+      if (!reply?.ok) throw new Error(reply?.error ?? "Could not complete the action.");
+      if (reply.report) setReport(reply.report);
+      else setNotice("Report saved locally.");
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "The action failed."); }
+  }
+
+  return <main className="sc-shell sc-panel">
+    <header><div><strong>ShieldCircle</strong><small>Active page report</small></div></header>
+    <nav aria-label="Extension pages" className="sc-actions">
+      <a href={chrome.runtime.getURL("workspace.html")} target="_blank" rel="noreferrer">Workspace</a>
+      <a href={chrome.runtime.getURL("options.html")} target="_blank" rel="noreferrer">Settings</a>
+    </nav>
+    {notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+    {!report ? <p>Arm a capture in the toolbar popup to see the next observed response.</p> : <>
+      <h1>{new URL(report.finalUrl).hostname}</h1>
+      <ScoreBadge score={report.score} grade={report.grade} />
+      <p>HTTP {report.statusCode} · Methodology {report.methodologyVersion}</p>
+      <dl>{Object.entries(report.coverage ?? {}).map(([area, value]) => <div key={area}><dt>{area}</dt><dd>{value}</dd></div>)}</dl>
+      <div className="sc-actions">
+        <button className="sc-primary" onClick={() => void act("CAPTURE_DOM")}>Inspect DOM</button>
+        <button className="sc-secondary" onClick={() => void act("SAVE_REPORT")}>Save report</button>
+      </div>
+      <ReportTools report={report} />
+      <h2>Scored controls</h2>
+      {report.findings.map(finding => <details className="sc-finding" key={finding.id}>
+        <summary>{finding.title} · {finding.status} · {finding.earned}/{finding.weight}</summary>
+        <p>{finding.summary}</p><ul>{finding.evidence.map((item, index) => <li key={index}>{item}</li>)}</ul>
+        <p>{finding.recommendation}</p>
+      </details>)}
+      <h2>Supplemental findings</h2>
+      {report.audit?.map(item => <details className="sc-finding" key={item.id}><summary>{item.title} · {item.status}</summary><p>{item.evidence}</p><p>{item.recommendation}</p></details>)}
+      {report.observations.map(item => <p key={item.id}><strong>{item.title}</strong> · {item.summary}</p>)}
+    </>}
+  </main>;
 }
 createRoot(document.getElementById("root")!).render(<SidePanel />);

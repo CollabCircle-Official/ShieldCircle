@@ -16,4 +16,10 @@ describe("report comparison", () => {
     const result = compareReports(report("pass", 100, "script-src 'nonce-old'"), report("warn", 80, "script-src 'unsafe-inline'"));
     expect(result.classification).toBe("confirmed-regression");
   });
+
+  it("does not assign a score delta when a control was not observed", () => {
+    const before = report("pass", 100, "script-src 'self'");
+    const current = { ...before, findings: [] };
+    expect(compareReports(before, current)).toMatchObject({ comparable: false, classification: "inconclusive", scoreDelta: null });
+  });
 });

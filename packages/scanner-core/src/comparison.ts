@@ -9,6 +9,10 @@ export interface RegressionFinding {
   evidence: string;
   baseline?: string | null;
   current?: string | null;
+  previousStatus?: HeaderFinding["status"];
+  currentStatus?: HeaderFinding["status"];
+  previousEarned?: number;
+  currentEarned?: number;
 }
 
 export interface ComparisonResult {
@@ -34,13 +38,20 @@ export function compareReports(baseline: ScanResult, current: ScanResult): Compa
   const currentById = new Map(current.findings.map((finding) => [finding.id, finding]));
   for (const before of baseline.findings) {
     const after = currentById.get(before.id);
-    if (!after) continue;
+    if (!after) {
+      findings.push({ id: before.id, title: before.title, classification: "inconclusive", evidence: "The current report does not contain this control." });
+      continue;
+    }
+    const points = { previousStatus: before.status, currentStatus: after.status, previousEarned: before.earned, currentEarned: after.earned };
     const beforeRank = before.status === "pass" ? 2 : before.status === "warn" ? 1 : 0;
     const afterRank = after.status === "pass" ? 2 : after.status === "warn" ? 1 : 0;
-    if (afterRank < beforeRank) findings.push({ id: before.id, title: before.title, classification: "confirmed-regression", evidence: `${before.title} weakened from ${before.status} to ${after.status}.`, baseline: semanticValue(before), current: semanticValue(after) });
-    else if (afterRank > beforeRank) findings.push({ id: before.id, title: before.title, classification: "improved", evidence: `${before.title} improved from ${before.status} to ${after.status}.`, baseline: semanticValue(before), current: semanticValue(after) });
-    else if (semanticValue(before) !== semanticValue(after)) findings.push({ id: before.id, title: before.title, classification: "potential-regression", evidence: `${before.title} changed while retaining the same rule status; review semantic policy details.`, baseline: semanticValue(before), current: semanticValue(after) });
-    else findings.push({ id: before.id, title: before.title, classification: "unchanged", evidence: `${before.title} retained its evaluated status.`, baseline: semanticValue(before), current: semanticValue(after) });
+    if (afterRank < beforeRank) findings.push({ ...points, id: before.id, title: before.title, classification: "confirmed-regression", evidence: `${before.title} weakened from ${before.status} to ${after.status}.`, baseline: semanticValue(before), current: semanticValue(after) });
+    else if (afterRank > beforeRank) findings.push({ ...points, id: before.id, title: before.title, classification: "improved", evidence: `${before.title} improved from ${before.status} to ${after.status}.`, baseline: semanticValue(before), current: semanticValue(after) });
+    else if (semanticValue(before) !== semanticValue(after) || before.earned !== after.earned) findings.push({ ...points, id: before.id, title: before.title, classification: "potential-regression", evidence: `${before.title} changed while retaining the same rule status. Review the policy details and earned points.`, baseline: semanticValue(before), current: semanticValue(after) });
+    else findings.push({ ...points, id: before.id, title: before.title, classification: "unchanged", evidence: `${before.title} retained its evaluated status.`, baseline: semanticValue(before), current: semanticValue(after) });
+  }
+  if (findings.some((item) => item.classification === "inconclusive") || baseline.findings.length !== current.findings.length) {
+    return { comparable: false, classification: "inconclusive", scoreDelta: null, findings, methodologyVersion: current.methodologyVersion };
   }
   const scoreDelta = current.score - baseline.score;
   const classification: ComparisonClassification = findings.some((finding) => finding.classification === "confirmed-regression") ? "confirmed-regression" : findings.some((finding) => finding.classification === "potential-regression") || scoreDelta < 0 ? "potential-regression" : findings.some((finding) => finding.classification === "improved") || scoreDelta > 0 ? "improved" : "unchanged";

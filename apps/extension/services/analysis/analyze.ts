@@ -4,6 +4,13 @@ import { sanitizeReport } from "../privacy";
 
 export interface CapturedHeaders { url: string; statusCode: number; responseHeaders: chrome.webRequest.HttpHeader[]; redirectChain: { url: string; statusCode: number }[]; capturedAt: string; }
 
+export const AUDIT_HEADERS = new Set([
+  "content-security-policy", "content-security-policy-report-only", "strict-transport-security",
+  "x-frame-options", "x-content-type-options", "referrer-policy", "permissions-policy",
+  "cross-origin-opener-policy", "cross-origin-embedder-policy", "cross-origin-resource-policy",
+  "access-control-allow-origin", "access-control-allow-credentials", "cache-control", "set-cookie", "server", "x-powered-by",
+]);
+
 function cleanCookie(value: string): string {
   const [pair, ...attrs] = value.split(";");
   return `${pair.split("=", 1)[0]}=<redacted>;${attrs.join(";")}`;
@@ -29,14 +36,16 @@ export function analyzeCapturedResponse(captured: CapturedHeaders, capture: Capt
   const { headers, cookies } = toHeaders(captured);
   const assessment = evaluateHeaders(headers, { url });
   const tls = null;
-  const observations = collectObservations(headers, url, cookies, tls);
+  const quick = capture.source === "quick-scan";
+  const observations = collectObservations(headers, url, cookies, tls).filter(item => !quick || item.id !== "cookie-attributes");
   const findings = assessment.findings.map((finding) => ({ ...finding, value: finding.id === "content-security-policy" ? finding.value?.replace(/'nonce-[^']+'/gi, "'nonce-<redacted>'") ?? null : finding.value }));
   return sanitizeReport({
     id: crypto.randomUUID(), methodologyVersion: "2.2", requestedUrl: captured.redirectChain[0]?.url ?? captured.url,
     finalUrl: captured.url, statusCode: captured.statusCode, scannedAt: captured.capturedAt, durationMs: 0,
     redirectChain: captured.redirectChain, findings, score: assessment.score, grade: assessment.grade,
     passed: findings.filter((item) => item.status === "pass").length, total: findings.length, tls, observations,
-    audit: auditResponse(headers, url, cookies, captured.redirectChain, tls, null), capture,
-    coverage: { response: "observed", redirects: "observed", cookies: "observed", dom: "not-inspected", runtimeCsp: "not-inspected", tls: "unavailable" },
+    audit: auditResponse(headers, url, cookies, captured.redirectChain, tls, null)
+      .filter(item => !quick || item.category !== "Cookies and cache"), capture,
+    coverage: { response: "observed", redirects: quick ? "not-inspected" : "observed", cookies: quick ? "unavailable" : "observed", dom: "not-inspected", runtimeCsp: "not-inspected", tls: "unavailable" },
   });
 }

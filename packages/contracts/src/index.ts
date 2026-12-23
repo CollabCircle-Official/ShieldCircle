@@ -1,12 +1,13 @@
 import type { ComparisonResult, PolicyExpectation, ScanResult } from "@shieldcircle/scanner-core";
 export * from "@shieldcircle/scanner-core";
 
-export type CaptureSource = "server-response" | "browser-response" | "imported";
+export type CaptureSource = "server-response" | "browser-response" | "live-page-audit" | "quick-scan" | "imported";
 export type CaptureCoverage = "complete" | "partial" | "inconclusive" | "not-captured";
 export type EnvironmentKind = "local" | "development" | "testing" | "uat" | "staging" | "production" | "custom";
 
 export interface CaptureContext {
   source: CaptureSource;
+  originalSource?: Exclude<CaptureSource, "imported">;
   coverage: CaptureCoverage;
   capturedAt: string;
   tabId?: number;
@@ -25,7 +26,7 @@ export interface ExtensionReport extends ScanResult {
   release?: string;
   coverage?: {
     response: "observed";
-    redirects: "observed" | "partial";
+    redirects: "observed" | "partial" | "not-inspected";
     cookies: "observed" | "unavailable";
     dom: "observed" | "partial" | "not-inspected";
     runtimeCsp: "not-inspected";

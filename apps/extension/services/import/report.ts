@@ -1,5 +1,5 @@
 import { gradeForScore, HEADER_RULES } from "@shieldcircle/scanner-core";
-import type { ExtensionReport, HeaderFinding, RedirectHop } from "@shieldcircle/contracts";
+import type { CaptureSource, ExtensionReport, HeaderFinding, RedirectHop } from "@shieldcircle/contracts";
 import { safeOrigin, safePolicyValue } from "../privacy";
 
 const LIMIT = 256 * 1024;
@@ -55,11 +55,16 @@ export function importReport(text: string): ExtensionReport {
   const score = findings.reduce((total, finding) => total + finding.earned, 0);
   if (data.score !== score || data.grade !== gradeForScore(score)) throw invalid();
   const scannedAt = new Date(data.scannedAt).toISOString();
+  const rawCapture = data.capture !== undefined ? record(data.capture) : undefined;
+  const importedSource = rawCapture?.source === "imported" ? rawCapture.originalSource : rawCapture?.source;
+  const acceptedSources = ["quick-scan", "live-page-audit", "browser-response", "server-response"];
+  const originalSource = typeof importedSource === "string" && acceptedSources.includes(importedSource)
+    ? importedSource as Exclude<CaptureSource, "imported"> : undefined;
   return {
     id: crypto.randomUUID(), methodologyVersion: "2.2", requestedUrl: target(data.requestedUrl), finalUrl: target(data.finalUrl),
     statusCode: code, scannedAt, durationMs: 0, findings, redirectChain, score, grade: gradeForScore(score),
     passed: findings.filter((finding) => finding.status === "pass").length, total: findings.length,
-    tls: null, observations: [], capture: { source: "imported", coverage: "partial", capturedAt: scannedAt, statusCode: code },
+    tls: null, observations: [], capture: { source: "imported", originalSource, coverage: "partial", capturedAt: scannedAt, statusCode: code },
   };
 }
 

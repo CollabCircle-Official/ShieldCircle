@@ -14,10 +14,14 @@ test("loads the built extension and imports, reviews and clears a local report",
   });
   try {
     const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+    expect(await worker.evaluate(async () => (await chrome.permissions.getAll()).origins ?? [])).toEqual([]);
     const extension = new URL(worker.url()).origin;
     const base = worker.url().replace(/\/[^/]+$/, "");
     expect(extension === "null" || extension.startsWith("chrome-extension://")).toBe(true);
     const page = await context.newPage();
+    await page.goto(`${base}/popup.html`);
+    await expect(page.getByText("No supported website")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Scan Website" })).toHaveCount(0);
     await page.goto(`${base}/workspace.html`);
     await expect(page.getByRole("heading", { name: "Saved reports" })).toBeVisible();
     const url = "https://example.com/private-fixture?test=secret";
@@ -38,6 +42,8 @@ test("loads the built extension and imports, reviews and clears a local report",
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.filter(item => item.impact === "serious" || item.impact === "critical")).toEqual([]);
     if (process.env.SHIELDCIRCLE_STORE_SCREENSHOT === "true") {
+      await page.getByText("Export and preview").click();
+      await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: path.resolve(".output/store-workspace-1280x800.png"), animations: "disabled" });
     }
     await page.getByLabel("Project name").fill("Fixture project");
@@ -67,7 +73,7 @@ test("loads the built extension and imports, reviews and clears a local report",
     await expect(page.getByRole("heading", { name: "ShieldCircle settings" })).toBeVisible();
     await expect(page.getByLabel("History retention limit")).toHaveValue("100");
     await page.goto(`${base}/sidepanel.html`);
-    await expect(page.getByText("Arm a capture in the toolbar popup", { exact: false })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Ready to review" })).toBeVisible();
   } finally {
     await context.close();
   }
@@ -111,8 +117,11 @@ test("captures a user-directed fixture navigation and binds DOM findings to its 
         await chrome.tabs.update(tab.id, { active: true });
         return tab.id;
       }, `${origin}/ready`);
-      const start = await workspace.evaluate(id => chrome.runtime.sendMessage({ type: "CAPTURE_START", tabId: id }), tabId);
-      expect(start).toEqual({ ok: true });
+      const start = () => workspace.evaluate(({ tabId, origin }) => chrome.runtime.sendMessage({
+        type: "SCAN_PREPARE", tabId, origin, mode: "live",
+      }), { tabId, origin });
+      expect(await start()).toMatchObject({ ok: true });
+      expect(await start()).toEqual({ ok: false, code: "BUSY" });
       expect(navigations).toBe(0);
       await second.goto(`${origin}/report?other=counter`);
       const stillArmed = await workspace.evaluate(id => chrome.runtime.sendMessage({ type: "CAPTURE_STATUS", tabId: id }), tabId);
